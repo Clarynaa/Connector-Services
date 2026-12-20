@@ -337,6 +337,7 @@ check(!$qq->fresh(), 'empty disabled server can be deleted');
 
 require __DIR__.'/roles.php';
 require __DIR__.'/discord-names.php';
+require __DIR__.'/revocation.php';
 
 $schedule = app(Illuminate\Console\Scheduling\Schedule::class);
 check(collect($schedule->events())->contains(fn ($event) => str_contains($event->command, 'connector-services:sync')

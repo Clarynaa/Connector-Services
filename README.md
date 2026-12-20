@@ -8,7 +8,13 @@ Use one connector per destination. You can run multiple servers of the same type
 
 ## Install on SeAT 5 with Docker
 
-SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists a stable release. Back up your database and environment, then run the following in your SeAT Docker directory.
+SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.3.1** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
+
+Before changing a working local installation, confirm the package source and available versions in a one-off container.
+
+~~~sh
+docker compose run --rm --no-deps --entrypoint composer front show --all clarynaa/connector-services
+~~~
 
 1. If you are using Mumble, check the [Mumble runtime](#mumble-runtime-for-docker) first. An existing working Python and Ice setup can stay in place.
 2. If you have a local copy of this plug-in, follow [Switch from a local copy](#switch-from-a-local-copy) before recreating containers.
@@ -33,7 +39,7 @@ docker compose exec -T scheduler php artisan schedule:list | grep connector-serv
 docker compose exec -T front php artisan connector-services:sync --preview
 ~~~
 
-The preview prints private pilot details and performs no provider writes. Normal scheduled sync resumes automatically. For a later release, confirm Packagist has indexed the tag, then recreate the same three services and verify their versions. The stock entrypoint resolves all listed plug-ins at startup, so review their updates as well.
+The preview prints private pilot details, eligibility, proposed names and automatic role targets. It makes no provider requests and cannot confirm which roles were removed. Normal scheduled sync resumes automatically. For a later release, confirm Packagist has indexed the tag, then recreate the same three services and verify their versions. The stock entrypoint resolves all listed plug-ins at startup, so review their updates as well.
 
 ### Switch from a local copy
 
@@ -59,12 +65,14 @@ Include `connector-runtime/compose.mumble.yaml` last in your Compose file list. 
 
 ## Install without Docker
 
-From the SeAT 5 application root, with a backup and a stable Packagist release available, run the following as the application user.
+From the SeAT 5 application root, with a backup and v1.3.1 or later available on Packagist, run the following as the application user.
 
 ~~~sh
 composer require clarynaa/connector-services
 php artisan migrate --force
-php artisan optimize:clear
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
 php artisan queue:restart
 ~~~
 
@@ -82,9 +90,9 @@ For example, add **Main Discord** and **FC Discord** with different guild IDs. G
 
 ### Discord
 
-Create a [Discord application](https://discord.com/developers/applications) and install its bot in each managed guild. Give it Create Instant Invite and Manage Roles, with its highest role above all roles it will manage. Use the application's client ID, client secret and raw bot token. Enable Developer Mode in Discord to copy guild and role IDs. Register each generated callback in the application's OAuth2 redirects.
+Create a [Discord application](https://discord.com/developers/applications) and install its bot in each managed guild. Give it Create Instant Invite for guild joins and Manage Roles for role synchronization. Put its highest role above every role it manages. For optional nickname sync, also grant Manage Nicknames and place the bot above the members it will rename. Kick Members and Ban Members are unnecessary. Use the application's client ID, client secret and raw bot token. Enable Developer Mode in Discord to copy guild and role IDs. Register each generated callback in the application's OAuth2 redirects.
 
-The player authorizes **identify** and **guilds.join**. The bot adds the verified account to the guild, then adds or removes individual mapped roles. The short-lived player access token is encrypted while the join is pending and discarded after the guild accepts the request. Discord membership screening may require another step in Discord. If a token expires during an outage, reset and authorize again after fixing the bot.
+The player authorizes **identify** and **guilds.join**. The bot adds the verified account to the guild, then adds or removes individual mapped roles. It leaves the Discord member in the guild on loss of access. Restrict private channels to mapped roles and check what @everyone and any independent roles can still see. The short-lived player access token is encrypted while the join is pending and discarded after the guild accepts the request. Discord membership screening may require another step in Discord. If a token expires during an outage, reset and authorize again after fixing the bot.
 
 ### Slack
 
@@ -117,7 +125,7 @@ Configure one virtual server ID per entry on the Ice instance. Enter the client-
 
 ## Synchronization and removal
 
-Join triggers an immediate sync. A scheduled pass rechecks active accounts, permissions, squad membership and managed roles. SeAT caches ACL decisions briefly. Run a manual pass after bulk changes or to diagnose a warning.
+Join triggers an immediate sync. The scheduler runs every five minutes and rechecks linked accounts, permissions, squad membership and managed roles. Changes apply after SeAT reflects the new membership or access and a sync succeeds. Check the schedule on the scheduler container after upgrades. SeAT caches ACL decisions briefly. Run a manual pass after bulk changes or to diagnose a warning.
 
 ~~~sh
 php artisan connector-services:sync
@@ -126,7 +134,17 @@ php artisan connector-services:sync --server=1
 
 The number is the local server ID in its editor URL. Failures return a nonzero exit code and report link IDs. Check server credentials, API limits, role hierarchy, group names, permissions and the SeAT log. Failed operations retain their cleanup records and retry at the next pass. Settings shows the number of failed links. A full pass can take longer than five minutes on large installations or when a provider throttles requests.
 
-**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Unmapped roles stay untouched. Reset, loss of View or Join, a disabled or deleted SeAT account, or a disabled server triggers unlinking and removal of managed privileges. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
+### What happens when a pilot loses access
+
+| Change in SeAT | Result after successful synchronization |
+|---|---|
+| Pilot leaves a squad or a binding is removed | Revoke the associated grant once no other binding supplies it. Keep the account linked and retain other applicable grants. |
+| Pilot loses effective View or Join, becomes inactive or is deleted | Revoke managed grants and delete the link. Restoring access later requires linking again. |
+| Pilot resets a link or an administrator disables a connector | Perform the same cleanup for the affected links. |
+
+If Discord denies removal of one role with HTTP 403, other removals for that member still run. The link stays flagged for retry. Correct the bot permissions and hierarchy, then verify the member in Discord. Rate limits and service outages can delay cleanup. See [test access removal](SQUAD-ROLES.md#test-discord-access-removal).
+
+**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Roles outside the plug-in’s managed grants stay untouched. The plug-in does not audit unrelated accounts or remove manual grants from users who have never linked. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
 
 To retire a server, disable it, let synchronization finish and delete it once the link count reaches zero. Keep the credentials valid until cleanup succeeds. Before uninstalling, retire all servers this way. Rolling back the database migration destroys the local records and cannot perform remote cleanup.
 

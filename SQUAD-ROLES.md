@@ -1,4 +1,4 @@
-# Existing and automatic roles in connector-services 1.3.0
+# Existing and automatic roles in connector-services
 
 Each binding links a SeAT squad to a role on one server. Existing manual bindings keep their original behavior.
 
@@ -25,7 +25,7 @@ The bot needs Manage Roles. Keep its highest role above the roles it assigns. A 
 1. In **Communications → Communication Settings**, open **Configure** on the intended server. Note the local connector ID at the end of the settings URL. Discord guild IDs and Mumble virtual server IDs identify different things.
 2. Under **Squad bindings**, add a row, choose a specific SeAT squad and check **Auto-create from squad**. Save. The setting is per row. It is unavailable for **All linked members**. Retain manual rows for existing roles. Switching an existing row from manual to automatic can remove that old grant on the next sync.
 3. Creation occurs on the next scheduled pass, even before any players have linked. A join or **Info → Sync now** can also create the roles applicable to that pilot. Saving the setting opts the server into these writes immediately. Preview does not pause the scheduler.
-4. The settings row displays the remote role ID or Mumble group name once provisioned. If a matching role already exists without a stored mapping, the plug-in refuses to take it over. To use that role, uncheck automatic creation and enter the verified ID or root group name yourself.
+4. The settings row displays the remote role ID or Mumble group name once provisioned. If a matching role already exists without a stored mapping, the plug-in refuses to take it over. To use that role, uncheck automatic creation and enter the verified Discord role name or ID, Slack group ID or Mumble root group name yourself.
 5. Grant **View** and **Join** for this connector to the appropriate SeAT role in **Configuration → Access Management**. An eligible linked pilot receives the union of manual and automatic grants. Choose only squads whose names and membership may be visible on that platform.
 
 ## Verify a Discord name binding
@@ -50,7 +50,16 @@ docker compose exec -T front php artisan connector-services:sync --link=17 --pre
 docker compose exec -T front php artisan connector-services:sync --link=17
 ~~~
 
-Removing a binding revokes its managed grants on the next successful sync. The remote role and mapping are retained for reuse. Unrelated memberships are preserved. Reset unlinks a player and can delete a Mumble registration, so avoid using it to retry a sync.
+Removing a binding revokes its managed grants on the next successful sync. The remote role remains in place. Automatically created roles keep their saved mappings for reuse. Unrelated memberships are preserved. Reset unlinks a player and can delete a Mumble registration, so avoid using it to retry a sync.
+
+## Test Discord access removal
+
+1. Use a regular test pilot with View and Join. Give them an unrelated Discord role manually. Bind a low-privilege Discord role to a test squad, link the pilot and verify both roles are present.
+2. Remove the pilot from the last squad granting the test role. Wait for SeAT membership to update and the next scheduled sync. Verify the test role disappears while the member, link and unrelated role remain.
+3. Restore the squad membership and verify the role returns. Remove effective Join permission from all SeAT roles that grant it. Wait for the next pass or use the live single-link command above after the access cache expires.
+4. Confirm that all connector-managed roles disappear, the link is removed, and the pilot remains a Discord member with their unrelated role. Restore Join and relink the pilot to resume synchronization.
+
+Check the failed link count in Communication Settings if anything remains. A Discord permission failure can leave a role assigned until the bot can manage it. Fix the role hierarchy and Manage Roles permission, then rerun the sync. Verify actual access in Discord, including permissions inherited through @everyone. For urgent revocations, remove any blocked grant directly in Discord.
 
 ## Platform behavior
 
@@ -63,6 +72,6 @@ Removing a binding revokes its managed grants on the next successful sync. The r
 
 A deleted automatic Discord role can be recreated with a new ID and zero additional permissions. Check provider permissions and channel rules after recreating any role. Provisioning errors appear in the affected settings row and are retried at the next sync. Avoid multiple systems writing to the same groups.
 
-## Before reverting
+## Changing installation methods
 
-Remove automatic bindings and complete a successful sync on the affected servers before restoring the previous files. Versions before 1.2.0 do not understand automatic binding rows. Version 1.2.0 can use saved Discord IDs but lacks name entry and may discard the original lookup labels on save. The added mapping table can remain until you upgrade again. Do not roll back the original connector migrations or delete the links.
+Use the [migration guide](README.md#switch-from-a-local-copy) to switch to Composer. Preserve bindings and links during the switch. Removing bindings, disabling a connector or resetting accounts can revoke access on the next sync.

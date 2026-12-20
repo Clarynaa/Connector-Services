@@ -150,13 +150,25 @@ class Discord extends OAuth
         }
         $member = $this->json($response);
         $this->check(is_array($member['roles'] ?? null));
+        $removalDenied = false;
         foreach ($this->changes($link, $roles) as [$role, $add]) {
+            // changes() orders removals before grants. Finish independent
+            // removals, but withhold new access until cleanup succeeds.
+            if ($add && $removalDenied) {
+                break;
+            }
             if (in_array($role, $member['roles'], true) === $add) {
                 continue;
             }
             $result = $bot()->send($add ? 'PUT' : 'DELETE', "$url/roles/$role");
+            if (!$add && $result->status() === 403) {
+                $removalDenied = true;
+                continue;
+            }
             $this->check($result->successful() || (!$add && $result->json('code') === 10011));
         }
+        // Preserve the link and managed role journal for the next scheduled retry.
+        $this->check(!$removalDenied);
         return $member['nick'] ?? '';
     }
 
