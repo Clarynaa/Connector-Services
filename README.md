@@ -1,1 +1,142 @@
-# Connector-Services
+# connector-services
+
+A Composer plug-in for EVE Online SeAT 5. Players use **Communications → Communication Platforms** to link accounts, check their status, retry a sync or reset a link. Administrators configure each destination separately. The Blade views extend SeAT's layout and inherit its Bootstrap, AdminLTE, icons, custom CSS and selected skin.
+
+The plug-in follows the language selected in each player's SeAT profile. It includes all nine languages in SeAT 5's language picker — Afrikaans, English, French, German, Japanese, Korean, Romanian, Russian and Simplified Chinese. This covers the player and administrator pages, dynamic permission labels, form validation and verification messages. Server names, descriptions and squad names stay as entered. SeAT displays the permission category as **Communications** in every language.
+
+Use one connector per destination. You can run multiple servers of the same type with separate permissions, for example **Main Discord** and **FC Discord**. See [squad bindings and Discord role names](SQUAD-ROLES.md) and [testing pilot names](RETEST.md) for details. Optional name synchronization applies **[CORP] Main Character** to each eligible account on the selected server. It is off by default.
+
+## Install on SeAT 5 with Docker
+
+SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists a stable release. Back up your database and environment, then run the following in your SeAT Docker directory.
+
+1. If you are using Mumble, check the [Mumble runtime](#mumble-runtime-for-docker) first. An existing working Python and Ice setup can stay in place.
+2. If you have a local copy of this plug-in, follow [Switch from a local copy](#switch-from-a-local-copy) before recreating containers.
+3. Append `,clarynaa/connector-services` to the existing `SEAT_PLUGINS` line in `.env`. Preserve other entries. If the list was empty, use `SEAT_PLUGINS=clarynaa/connector-services`.
+4. Recreate the app services. Wait for startup and migrations to finish. This briefly interrupts SeAT.
+
+~~~sh
+docker compose config --services
+docker compose up -d --no-deps --force-recreate front worker scheduler
+docker compose logs --tail=40 front
+~~~
+
+Keep logs private. Once startup finishes, verify package discovery, routes, migrations and the five-minute schedule.
+
+~~~sh
+docker compose exec -T front composer show clarynaa/connector-services
+docker compose exec -T worker composer show clarynaa/connector-services
+docker compose exec -T scheduler composer show clarynaa/connector-services
+docker compose exec -T front php artisan route:list --path=communications
+docker compose exec -T front php artisan migrate:status --path=vendor/clarynaa/connector-services/database/migrations
+docker compose exec -T scheduler php artisan schedule:list | grep connector-services
+docker compose exec -T front php artisan connector-services:sync --preview
+~~~
+
+The preview prints private pilot details and performs no provider writes. Normal scheduled sync resumes automatically. For a later release, confirm Packagist has indexed the tag, then recreate the same three services and verify their versions. The stock entrypoint resolves all listed plug-ins at startup, so review their updates as well.
+
+### Switch from a local copy
+
+Keep the existing database, APP_KEY, environment settings and Ice files. Back up `packages/override.json`. Remove only the `SeatPlugins\\ConnectorServices\\` mapping from its `autoload` object and `SeatPlugins\\ConnectorServices\\ServiceProvider` from its `providers` array. Preserve valid JSON, other local plug-ins and their mounts. If no local plug-ins remain, move the empty override file out of the packages directory and remove any development entrypoint override used exclusively for local plug-ins. Keep all files used by active Compose overlays. Do not reset accounts, disable servers or roll back migrations when changing installation methods.
+
+After switching, check that the provider loads from the Composer directory.
+
+~~~sh
+docker compose exec -T front php -r 'require "vendor/autoload.php"; echo (new ReflectionClass(SeatPlugins\ConnectorServices\ServiceProvider::class))->getFileName(), PHP_EOL;'
+~~~
+
+Expect `vendor/clarynaa/connector-services/src/ServiceProvider.php` under the SeAT root. If the switch fails, restore the saved environment and override, then recreate the three services with your original local files. Retain your database.
+
+### Mumble runtime for Docker
+
+The Mumble helper needs Python 3, ZeroC Ice and the server's matching Slice file. To add Python and Ice to the stock image, place the two files from [docker](docker) under `connector-runtime/` in the Compose directory, then build the image.
+
+~~~sh
+docker build --pull -t seat-connector-mumble:local - < connector-runtime/Dockerfile.mumble
+~~~
+
+Include `connector-runtime/compose.mumble.yaml` last in your Compose file list. Preserve the existing files and project name. Mount the directory containing the matching Slice file read-only in front, worker and scheduler. If you already mount `./packages:/var/www/seat/packages:ro`, place MumbleServer.ice in `packages/ice/` and set `CONNECTORS_ICE_SLICE=/var/www/seat/packages/ice/MumbleServer.ice`. Set the proxy to a private address reachable from those containers. See [Mumble](#mumble) below. Rebuild this image for SeAT base image upgrades. Plug-in releases alone do not require an image rebuild.
+
+## Install without Docker
+
+From the SeAT 5 application root, with a backup and a stable Packagist release available, run the following as the application user.
+
+~~~sh
+composer require clarynaa/connector-services
+php artisan migrate --force
+php artisan optimize:clear
+php artisan queue:restart
+~~~
+
+## Configure access
+
+1. Sign in as a SeAT administrator. Under **Communications → Communication Settings**, choose **Add server**. Pick a platform, enter the display name, description, target and credentials, and save. For OAuth, copy the resulting redirect URL into the provider's application console.
+2. Open **Configuration → Access Management**, edit a role and select **Communications**. Saving a server creates independent **View** and **Join** permissions. Grant both to eligible pilots. Grant View alone for a visible locked card. Without View the server is hidden. The same checks run on the server for joins and callbacks.
+3. In the server editor add squad bindings. Select a SeAT squad and enter a Discord role name or provider role identifier, or check **Auto-create from squad** on supported platforms. **All linked members** supplies a baseline role. The union of all matching bindings applies. Up to 40 rows can be saved per server. Use the remove button to delete a binding and save.
+4. Test with a regular pilot account. Superusers bypass SeAT role checks. The separate **Manage communication servers** permission is highly privileged. Its holders can change credentials, see all squad names, select managed roles and disconnect all users.
+5. Repeat for each server. The platform and remote target are fixed after creation so changing a display name preserves grants without redirecting accounts to another server.
+
+For example, add **Main Discord** and **FC Discord** with different guild IDs. Give Members View and Join for Main only. Give Fleet Commanders View and Join for FC. Bind the Scouts squad to the appropriate role ID on each server. A squad binding by itself does not give someone permission to join.
+
+## Platform setup
+
+### Discord
+
+Create a [Discord application](https://discord.com/developers/applications) and install its bot in each managed guild. Give it Create Instant Invite and Manage Roles, with its highest role above all roles it will manage. Use the application's client ID, client secret and raw bot token. Enable Developer Mode in Discord to copy guild and role IDs. Register each generated callback in the application's OAuth2 redirects.
+
+The player authorizes **identify** and **guilds.join**. The bot adds the verified account to the guild, then adds or removes individual mapped roles. The short-lived player access token is encrypted while the join is pending and discarded after the guild accepts the request. Discord membership screening may require another step in Discord. If a token expires during an outage, reset and authorize again after fixing the bot.
+
+### Slack
+
+Create and install a [Slack app](https://api.slack.com/apps) in the target workspace. Configure Sign in with Slack and register the redirect URL. Enter the workspace ID beginning with T, OAuth client ID and secret, and a separate installed access token for membership management. The player uses **openid profile**. Both the sign-in identity and the management token must belong to the configured workspace.
+
+- For Slack user groups, enter the group ID beginning with S. Use a paid workspace and a token with usergroups:read and usergroups:write that can edit the group. Slack replaces the entire membership list. Keep one permanent unmanaged member in manual groups because Slack forbids an empty group. Auto-created groups are disabled when their last member leaves. Avoid other concurrent writers.
+- For managed channels, use a C or G ID. Add the app or managing account to the channel. Configure the required [invite](https://docs.slack.dev/reference/methods/conversations.invite/) and [kick](https://docs.slack.dev/reference/methods/conversations.kick/) permissions for its channel type and token. Use a dedicated private channel and test removal. Slack restricts actions on default channels.
+
+### QQ groups
+
+Provide a trusted OneBot v11 HTTP endpoint with private messaging and group management. Set CONNECTORS_ONEBOT_URL in SeAT's environment to the API base URL using HTTPS or a loopback URL such as http://127.0.0.1:5700. Use a token-protected endpoint. The same gateway can manage multiple group numbers. Enter its access token and the QQ group number in each server's settings. Use a gateway permitted by the applicable QQ terms.
+
+A group member enters their QQ number and verifies a single-use code sent privately by the bot. The code expires after ten minutes. The bot must be able to message that account. Group administration uses get_group_member_info, get_group_member_list, set_group_admin and set_group_special_title. The bot must have the necessary owner privileges. **admin** grants real group administrator rights. **title:FC** assigns a special title. QQ supports one title, so the first applicable title wins. A title is cosmetic.
+
+Slack and QQ require existing workspace or group membership for verification. You can supply an optional HTTPS invitation URL for eligible users. A shared invitation can be forwarded outside SeAT. For sensitive groups, use provider-side approval or individual invitations.
+
+### Mumble
+
+Use the server's built-in registration system, root ACL groups and a protected Ice endpoint. Install Python 3, ZeroC Ice 3.7 Python bindings and the matching Ice Slice files on both the web and scheduler hosts. On Debian the packages are python3-zeroc-ice and zeroc-ice-slice. PHP must allow proc_open. Obtain the .ice file matching the server version. This example assumes SeAT and Mumble share a network namespace. Inside Docker, replace 127.0.0.1 with the private host address and adjust the Slice path.
+
+~~~ini
+CONNECTORS_PYTHON=/usr/bin/python3
+CONNECTORS_ICE_SLICE=/usr/share/mumble-server/MumbleServer.ice
+CONNECTORS_ICE_PROXY="Meta:tcp -h 127.0.0.1 -p 6502"
+~~~
+
+Mumble 1.4 uses Murmur.ice and 1.5 uses MumbleServer.ice. Adjust the path to match your installation. Ice must be reachable by the PHP processes. Bind it to loopback or a protected network and use an encrypted tunnel for cross-host traffic. Never expose the administrative Ice port publicly. Use the Ice write secret in server settings. Environment changes require refreshing SeAT's config cache.
+
+Configure one virtual server ID per entry on the Ice instance. Enter the client-facing host and optional port. Bind an existing root group by exact name or select automatic creation. Set channel ACLs in Mumble. Join creates a unique registration with a generated password visible to its owner under Info. The bundled helper receives credentials on standard input. It preserves unrelated groups and removes the registration on reset. Use a dedicated server without a competing external authenticator or concurrent ACL writer.
+
+## Synchronization and removal
+
+Join triggers an immediate sync. A scheduled pass rechecks active accounts, permissions, squad membership and managed roles. SeAT caches ACL decisions briefly. Run a manual pass after bulk changes or to diagnose a warning.
+
+~~~sh
+php artisan connector-services:sync
+php artisan connector-services:sync --server=1
+~~~
+
+The number is the local server ID in its editor URL. Failures return a nonzero exit code and report link IDs. Check server credentials, API limits, role hierarchy, group names, permissions and the SeAT log. Failed operations retain their cleanup records and retry at the next pass. Settings shows the number of failed links. A full pass can take longer than five minutes on large installations or when a provider throttles requests.
+
+**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Unmapped roles stay untouched. Reset, loss of View or Join, a disabled or deleted SeAT account, or a disabled server triggers unlinking and removal of managed privileges. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
+
+To retire a server, disable it, let synchronization finish and delete it once the link count reaches zero. Keep the credentials valid until cleanup succeeds. Before uninstalling, retire all servers this way. Rolling back the database migration destroys the local records and cannot perform remote cleanup.
+
+## Verification
+
+From an extracted package with Composer dependencies installed and PDO SQLite available, run **composer test**. Alternatively run the tests from the SeAT root using its installed autoloader.
+
+~~~sh
+TEST_AUTOLOAD="$PWD/vendor/autoload.php" php vendor/clarynaa/connector-services/tests/run.php
+/usr/bin/python3 vendor/clarynaa/connector-services/tests/mumble.py /path/to/MumbleServer.ice
+~~~
+
+The PHP suite uses a disposable SQLite database, actual SeAT models, policy classes and role checkbox templates, isolated Blade layout and simulated provider responses. The Python test creates a temporary loopback Ice server. Neither suite uses production credentials. Verify a join, a squad change and a reset in each real service before rolling out to the alliance.

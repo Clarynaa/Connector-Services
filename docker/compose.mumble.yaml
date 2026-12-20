@@ -1,0 +1,9 @@
+# Optional Mumble runtime. See the Docker section in README.md.
+x-mumble: &mumble
+  image: seat-connector-mumble:local
+  pull_policy: never
+
+services:
+  front: *mumble
+  worker: *mumble
+  scheduler: *mumble

@@ -1,0 +1,42 @@
+{
+    "name": "clarynaa/connector-services",
+    "description": "Link SeAT 5 pilots and synchronize squad roles across Discord, Slack, QQ and Mumble.",
+    "type": "library",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://github.com/Clarynaa/Connector-Services",
+    "support": {
+        "source": "https://github.com/Clarynaa/Connector-Services"
+    },
+    "keywords": [
+        "eveseat",
+        "eve-online",
+        "discord",
+        "slack",
+        "qq",
+        "mumble"
+    ],
+    "require": {
+        "php": "^8.1",
+        "ext-mbstring": "*",
+        "eveseat/web": "^5.0",
+        "eveseat/services": "^5.1",
+        "laravel/framework": "^10.48",
+        "guzzlehttp/guzzle": "^7.0",
+        "symfony/process": "^6.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "SeatPlugins\\ConnectorServices\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "SeatPlugins\\ConnectorServices\\ServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "php tests/run.php"
+    }
+}

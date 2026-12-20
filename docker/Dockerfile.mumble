@@ -1,0 +1,9 @@
+# Optional Python and Ice runtime for the Mumble driver.
+ARG SEAT_BASE=ghcr.io/eveseat/seat:5
+FROM $SEAT_BASE
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-zeroc-ice zeroc-ice-slice \
+ && /usr/bin/python3 -c 'import Ice; assert Ice.getSliceDir()' \
+ && apt-get clean
+USER seat
