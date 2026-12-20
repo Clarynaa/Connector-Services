@@ -20,6 +20,10 @@
     @endif
     <p class="mt-2 mb-0 text-muted">{{ __('connectors::migration.force_help') }}</p>
 </div></div>
+@if($server->allDiscordRoles())
+    <div class="alert alert-warning"><strong>{{ __('connectors::migration.all_removable') }}</strong><br>
+        {{ __('connectors::migration.all_help') }}</div>
+@endif
 <div class="row">
     @foreach(['linked' => count($rows), 'pending' => $pending + $jobs->count(), 'outside' => isset($members) ? count($members) : '—'] as $key => $total)
         <div class="col-md-4"><div class="card"><div class="card-body d-flex justify-content-between align-items-center">
@@ -47,6 +51,9 @@
                     <td>
                     @forelse($row['due'] as $key => $due)
                         <div>{{ $key === 'account' ? __('connectors::migration.unlink') : $label(substr($key, 5)) }}
+                            @if($key === 'account' && $server->enabled && $server->allDiscordRoles())
+                                · {{ __('connectors::migration.all_removable') }}
+                            @endif
                             @include('connectors::due')
                         </div>
                     @empty — @endforelse
@@ -61,7 +68,9 @@
 </div>
 <div class="card"><div class="card-body">
     <h3 class="h5">{{ __('connectors::migration.outside') }}</h3>
-    @if($server->automaticCleanup())
+    @if($server->allDiscordRoles())
+        <p>{{ __('connectors::migration.all_help') }}</p>
+    @elseif($server->automaticCleanup())
         <p class="alert alert-warning"><strong>{{ __('connectors::migration.auto_unlinked') }}</strong><br>
             {{ __('connectors::migration.auto_help') }}</p>
     @else

@@ -4,7 +4,7 @@ namespace SeatPlugins\ConnectorServices\Drivers;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
-use SeatPlugins\ConnectorServices\{Link, Server};
+use SeatPlugins\ConnectorServices\{AccessPlan, Link, Server};
 
 class Discord extends OAuth
 {
@@ -135,6 +135,33 @@ class Discord extends OAuth
         return [$user['id'], $token];
     }
 
+    private function cleanupRoles(Server $server, array $inventory, array $bound): array
+    {
+        if ($server->allDiscordRoles()) {
+            foreach ($inventory as $role) {
+                $this->check(is_bool($role['managed'] ?? null));
+            }
+            // Use the original string snowflakes. Numeric PHP array keys may be integers.
+            $bound = array_column($inventory, 'id');
+        }
+        return array_values(array_filter($bound, fn ($id) => isset($inventory[$id])
+            && empty($inventory[$id]['managed']) && $id !== (string) $server->target));
+    }
+
+    private function owner(Server $server): string
+    {
+        $url = self::API."/guilds/{$server->target}";
+        $guild = $this->json($this->http()->withToken($server->credentials['token'], 'Bot')->get($url));
+        $owner = $guild['owner_id'] ?? null;
+        $this->check(is_string($owner) && preg_match($this->targetPattern(), $owner));
+        return $owner;
+    }
+
+    private function protectedMember(array $row): bool
+    {
+        return !empty($row['user']['bot']) || !empty($row['user']['system']) || !empty($row['pending']);
+    }
+
     public function roster(Server $server, array $roles): array
     {
         $members = [];
@@ -142,11 +169,9 @@ class Discord extends OAuth
         $base = self::API."/guilds/{$server->target}";
         $get = fn ($path, $params = []) => $this->json($this->http()
             ->withToken($server->credentials['token'], 'Bot')->get($base.$path, $params));
-        $owner = $get('')['owner_id'] ?? null;
-        $this->check(is_string($owner));
+        $owner = $this->owner($server);
         $inventory = $this->roleInventory($server);
-        $roles = array_filter($roles, fn ($id) => isset($inventory[$id]) && empty($inventory[$id]['managed'])
-            && $id !== (string) $server->target);
+        $roles = $this->cleanupRoles($server, $inventory, $roles);
         do {
             $page = $get('/members', ['limit' => 1000, 'after' => $after]);
             $this->check(array_is_list($page));
@@ -156,18 +181,33 @@ class Discord extends OAuth
                 $id = $user['id'] ?? '';
                 $this->check(is_string($id) && preg_match($this->targetPattern(), $id) && is_array($row['roles'] ?? null));
                 $after = $id;
-                if ($id === $owner || !empty($user['bot']) || !empty($user['system']) || !empty($row['pending'])) {
+                if ($id === $owner || $this->protectedMember($row)) {
                     continue;
                 }
+                $held = array_values(array_intersect($roles, $row['roles']));
                 $members[$id] = ['id' => $id, 'name' => $row['nick'] ?? $user['username'] ?? $id,
-                    'roles' => array_values(array_intersect($roles, $row['roles']))];
+                    'roles' => $held, 'labels' => array_combine($held, array_map(fn ($role) => $inventory[$role]['name'], $held))];
             }
             $this->check(count($page) < 1000 || $last !== $after);
         } while (count($page) === 1000);
         return $members;
     }
 
-    public function synchronize(Server $server, Link $link, array $roles): ?string
+    /** Only a linked account whose full access has expired may use this path. */
+    public function revokeDeparted(Server $server, Link $link): void
+    {
+        $this->check($server->enabled && $server->allDiscordRoles() && $server->mode() === 'normal');
+        if ($link->remote_id === $this->owner($server)) {
+            return;
+        }
+        // Never journal unrelated roles as SeAT grants. The disposable record
+        // limits this request to current non-managed Discord role definitions.
+        $record = new Link(['remote_id' => $link->remote_id, 'removing' => true,
+            'managed' => $this->cleanupRoles($server, $this->roleInventory($server), [])]);
+        $this->synchronize($server, $record, [], $link);
+    }
+
+    public function synchronize(Server $server, Link $link, array $roles, ?Link $departing = null): ?string
     {
         $url = self::API."/guilds/{$server->target}/members/{$link->remote_id}";
         $bot = fn () => $this->http()->withToken($server->credentials['token'], 'Bot');
@@ -185,6 +225,25 @@ class Discord extends OAuth
         }
         $member = $this->json($response);
         $this->check(is_array($member['roles'] ?? null));
+        if ($link->removing && !$link->exists && $server->allDiscordRoles()) {
+            $this->check(($member['user']['id'] ?? null) === $link->remote_id);
+            if ($this->protectedMember($member)) {
+                return null;
+            }
+            $current = $server->fresh();
+            $this->check($current && $current->enabled && $current->mode() === 'normal'
+                && $current->allDiscordRoles() && $current->policy === $server->policy);
+            // A Discord request may outlast an access change. Verify the original
+            // identity and loss again before sending the first role removal.
+            if ($departing) {
+                $live = $departing->fresh();
+                $this->check($live && !$live->removing && $live->server_id == $current->id
+                    && $live->remote_id === $link->remote_id
+                    && (new AccessPlan($live->setRelation('server', $current)))->remove);
+            } else {
+                $this->check(!$current->links()->where('remote_id', $link->remote_id)->exists());
+            }
+        }
         $removalDenied = false;
         foreach ($this->changes($link, $roles) as [$role, $add]) {
             // changes() orders removals before grants. Finish independent

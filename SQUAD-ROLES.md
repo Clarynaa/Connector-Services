@@ -52,14 +52,14 @@ docker compose exec -T front php artisan connector-services:sync --link=17 --pre
 docker compose exec -T front php artisan connector-services:sync --link=17
 ~~~
 
-Removing a binding revokes its managed grants on the next successful sync. The remote role remains in place. Automatically created roles keep their saved mappings for reuse. Unrelated memberships are preserved. Reset unlinks a player and can delete a Mumble registration, so avoid using it to retry a sync.
+Removing a binding revokes its managed grants on the next successful sync. The remote role remains in place. Automatically created roles keep their saved mappings for reuse. Unrelated memberships are preserved during squad changes. [Expanded Discord cleanup](MIGRATION.md#removing-unmapped-discord-roles) can remove them on full access loss or from unlinked members. Reset unlinks a player and can delete a Mumble registration, so avoid using it to retry a sync.
 
 ## Test Discord access removal
 
 1. Use a regular test pilot with View and Join. Give them an unrelated Discord role manually. Bind a low-privilege Discord role to a test squad, link the pilot and verify both roles are present.
 2. Remove the pilot from the last squad granting the test role. Wait for SeAT membership to update and the next scheduled sync. Verify the test role disappears while the member, link and unrelated role remain.
 3. Restore the squad membership and verify the role returns. Remove effective Join permission from all SeAT roles that grant it. Wait for the next pass or use the live single-link command above after the access cache expires.
-4. Confirm that all connector-managed roles disappear, the link is removed, and the pilot remains a Discord member with their unrelated role. Restore Join and relink the pilot to resume synchronization.
+4. Confirm that all connector-managed roles disappear, the link is removed, and the pilot remains a Discord member. The unrelated role stays by default and should be removed when expanded Discord cleanup is enabled and the bot can manage it. Restore Join and relink the pilot to resume synchronization.
 
 Check the failed link count in Communication Settings if anything remains. A Discord permission failure can leave a role assigned until the bot can manage it. Fix the role hierarchy and Manage Roles permission, then rerun the sync. Verify actual access in Discord, including permissions inherited through @everyone. For urgent revocations, remove any blocked grant directly in Discord.
 

@@ -42,6 +42,11 @@ class Server extends Model
         return $this->driver === 'discord' && ($this->policy['auto_unlinked'] ?? false) === true;
     }
 
+    public function allDiscordRoles(): bool
+    {
+        return $this->automaticCleanup() && ($this->policy['all_roles'] ?? false) === true;
+    }
+
     public function cleanups(): HasMany
     {
         return $this->hasMany(Cleanup::class);

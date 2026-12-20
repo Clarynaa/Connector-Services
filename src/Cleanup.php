@@ -113,9 +113,12 @@ class Cleanup extends Model
                         $links = $current->links()->where(fn ($q) => $q->where('mumble_id', $live->member)
                             ->orWhere('remote_id', $live->name));
                     }
+                    // Manual approvals always stay limited to bindings. An automatic
+                    // grant must be in scope both at discovery and at execution.
+                    $all = $live->automatic && $server->allDiscordRoles() && $current->allDiscordRoles();
                     if ($member && ($live->automatic || $member['name'] === $live->name)
                         && in_array($live->role, $member['roles'], true)
-                        && in_array($live->role, $current->boundRoles(), true) && !$links->exists()) {
+                        && ($all || in_array($live->role, $current->boundRoles(), true)) && !$links->exists()) {
                         $current->adapter()->revokeUnlinked($current, $member, $live->role);
                     }
                     $live->delete();

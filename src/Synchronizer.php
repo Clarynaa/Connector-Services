@@ -3,6 +3,7 @@
 namespace SeatPlugins\ConnectorServices;
 
 use Illuminate\Support\Facades\{Cache, Log};
+use SeatPlugins\ConnectorServices\Drivers\Discord;
 use Throwable;
 
 class Synchronizer
@@ -36,6 +37,10 @@ class Synchronizer
             $user = $plan->user;
             $pending = $pending || $plan->pending;
             $remove = $plan->remove;
+            // Disabling the server and voluntary Reset use ordinary managed-role
+            // cleanup. Any subsequent unlinked scan starts its own grace period.
+            $departure = $remove && !$reset && !$link->removing && $server->enabled
+                && $adapter instanceof Discord && $server->allDiscordRoles();
             if ($plan->unlink && !$remove) {
                 // Never rejoin, rename or regrant to an ineligible account during grace.
                 $link->update(['losses' => $plan->losses ?: null]);
@@ -46,11 +51,13 @@ class Synchronizer
             // Journal intended grants first so even partial remote writes can be undone.
             $link->update([
                 'managed' => array_values(array_unique([...$link->managed, ...$roles])),
-                'removing' => $remove, 'losses' => $plan->losses ?: null,
+                'removing' => $remove && !$departure, 'losses' => $plan->losses ?: null,
             ]);
-            // No membership call is needed to unlink an identity with no
-            // managed roles. Mumble also owns a registration to remove.
-            if (!$remove || $link->managed || $server->driver === 'mumble') {
+            if ($departure) {
+                // Retain the loss timer on failure and recheck eligibility on retry.
+                // This also covers accounts with no grants in the local journal.
+                $adapter->revokeDeparted($server, $link);
+            } elseif (!$remove || $link->managed || $server->driver === 'mumble') {
                 $current = $adapter->synchronize($server, $link, $roles);
             }
             if ($remove) {

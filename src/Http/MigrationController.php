@@ -39,6 +39,11 @@ class MigrationController
         if ($request->isMethod('post')) {
             try {
                 $members = Cleanup::unlinked($server);
+                foreach ($members as $member) {
+                    foreach ($member['labels'] ?? [] as $id => $name) {
+                        $names[$id] = $name;
+                    }
+                }
             } catch (Throwable $e) {
                 $error = true;
             }

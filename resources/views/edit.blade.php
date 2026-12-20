@@ -120,6 +120,16 @@
     document.querySelectorAll('[data-grace]').forEach(button => button.addEventListener('click', () => {
         document.getElementById('minutes').value = button.dataset.grace;
     }));
+    const automatic = document.getElementById('auto_unlinked');
+    const allRoles = document.getElementById('all_roles');
+    if (automatic && allRoles) {
+        const updateScope = () => {
+            allRoles.disabled = !automatic.checked;
+            if (allRoles.disabled) allRoles.checked = false;
+        };
+        updateScope();
+        automatic.addEventListener('change', updateScope);
+    }
     const rows = document.getElementById('cs-bindings');
     const showMode = row => {
         const toggle = row.querySelector('[data-auto]');

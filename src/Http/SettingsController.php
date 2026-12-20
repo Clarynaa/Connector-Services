@@ -60,6 +60,7 @@ class SettingsController
             'notify' => 'sometimes|boolean',
             'unlinked' => 'sometimes|boolean',
             'auto_unlinked' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
+            'all_roles' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
             'bindings' => 'nullable|array|max:40',
             'bindings.*' => 'array:squad,role,auto,create',
             'bindings.*.create' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
@@ -96,7 +97,7 @@ class SettingsController
         ];
         $attributes = [];
         foreach (array_keys($rules) as $key) {
-            $attributes[$key] = in_array($key, ['mode', 'minutes', 'until', 'notify', 'unlinked', 'auto_unlinked'], true)
+            $attributes[$key] = in_array($key, ['mode', 'minutes', 'until', 'notify', 'unlinked', 'auto_unlinked', 'all_roles'], true)
                 ? __('connectors::migration.'.$key) : __('connectors::ui.'.($labels[$key] ?? $key));
         }
         $messages = array_fill_keys(['array', 'boolean', 'integer', 'min', 'regex', 'string', 'url'],
@@ -183,6 +184,7 @@ class SettingsController
                 'until' => $data['mode'] === 'grant' && !empty($data['until']) ? strtotime($data['until'].' UTC') : null,
                 'notify' => $request->boolean('notify'), 'unlinked' => $request->boolean('unlinked'),
                 'auto_unlinked' => $adapter instanceof Discord && $request->boolean('auto_unlinked'),
+                'all_roles' => $adapter instanceof Discord && $request->boolean('auto_unlinked') && $request->boolean('all_roles'),
             ];
             $server->policy = $policy;
         }
@@ -198,7 +200,7 @@ class SettingsController
             $automatic = $server->cleanups()->where('automatic', true);
             if (!$server->automaticCleanup() || !$server->enabled || $server->mode() !== 'normal') {
                 $automatic->delete();
-            } else {
+            } elseif (!$server->allDiscordRoles()) {
                 $automatic->whereNotIn('role', $server->boundRoles())->delete();
             }
         }

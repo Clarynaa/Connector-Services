@@ -166,6 +166,7 @@ check(count($kernel->calls) === 1 && Cache::get('connectors:force:'.$migrating->
 Carbon::setTestNow();
 
 require __DIR__.'/automatic.php';
+require __DIR__.'/all-discord-roles.php';
 
 // Verify provider-specific membership discovery and protected grants.
 Http::swap(new Illuminate\Http\Client\Factory());

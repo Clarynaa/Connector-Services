@@ -38,6 +38,13 @@
             <label class="custom-control-label" for="auto_unlinked">{{ __('connectors::migration.auto_unlinked') }}</label>
             <small id="auto_help" class="form-text text-muted">{{ __('connectors::migration.auto_help') }}</small>
         </div>
+        <div class="custom-control custom-switch ml-3 mt-3">
+            <input type="hidden" name="all_roles" value="0">
+            <input class="custom-control-input" type="checkbox" value="1" name="all_roles" id="all_roles"
+                aria-describedby="all_help" @checked(old('all_roles', $server->allDiscordRoles()))>
+            <label class="custom-control-label" for="all_roles">{{ __('connectors::migration.all_roles') }}</label>
+            <small id="all_help" class="form-text">{{ __('connectors::migration.all_help') }}</small>
+        </div>
     @endif
     @if($server->exists)
         <a href="{{ route('connectors.migration', $server) }}" class="btn cs-secondary mt-3">{{ __('connectors::migration.dashboard') }}</a>

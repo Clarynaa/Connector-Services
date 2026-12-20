@@ -1,10 +1,10 @@
 # Introducing Connector Services to an existing community
 
-Version 1.5.0 adds independent controls for each Discord guild, Slack workspace, QQ group and Mumble virtual server. Version 1.5.1 adds optional automatic cleanup for unlinked Discord members. New servers default to **Normal**, zero minutes of grace, notices off and unlinked cleanup off. This preserves the earlier behavior. Choose protection before you add bindings or give new users access.
+Version 1.5.0 adds independent controls for each Discord guild, Slack workspace, QQ group and Mumble virtual server. Version 1.5.1 adds optional automatic cleanup for unlinked Discord members. Version 1.5.2 can also remove unmapped Discord roles on servers where you explicitly enable it. New servers default to **Normal**, zero minutes of grace, notices off and unlinked cleanup off. This preserves the earlier behavior. Choose protection before you add bindings or give new users access.
 
 ## Upgrade an existing SeAT 5 Docker installation
 
-Back up your database and .env. Keep APP_KEY, SEAT_PLUGINS, Mumble settings and any existing links. From v1.5.0 there is one new migration. It records which removals were discovered automatically and preserves existing manual approvals. Wait until Composer shows v1.5.1 or later among the available versions.
+Back up your database and .env. Keep APP_KEY, SEAT_PLUGINS, Mumble settings and any existing links. Upgrading from v1.5.1 needs no new database migration. From v1.5.0 there is one new migration. It records which removals were discovered automatically and preserves existing manual approvals. Wait until Composer shows v1.5.2 or later among the available versions.
 
 ~~~sh
 cd /opt/seat-docker
@@ -59,14 +59,26 @@ Normal mode alone reconciles linked accounts and processes approved removals. **
 ### Automatic Discord cleanup
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), open the bot application and enable **Bot → Privileged Gateway Intents → Server Members Intent**. Give the bot Manage Roles and position it above every mapped role.
-2. Use **Migration dashboard → Read platform members**. Review every unlinked member with mapped roles. A dash indicates no mapped roles. Give guests a separate unmapped role if they should keep access.
+2. Use **Migration dashboard → Read platform members**. Review every unlinked member with mapped roles. A dash indicates no mapped roles. A separate unmapped guest role is preserved only when the extra unmapped-role switch stays off.
 3. In **Configure**, enable **Automatically remove all mapped roles from unlinked Discord members** for that server. The manual removal switch is independent and can remain off. In **Normal**, choose the server grace period and save. **Immediate** applies to all affected members, including linked accounts with pending access losses.
 4. Use **Force Sync** or wait for the five-minute schedule. The first successful Normal scan starts a separate timer for each member and role. With zero grace the same run attempts removal. With a positive grace period the dashboard shows automatic jobs and their deadlines. Force Sync respects the timers.
-5. Verify a test member loses mapped roles, keeps unrelated roles and stays in Discord. A new link cancels that account’s automatic removals. The regular linked-account rules then apply.
+5. With the default mapped-only scope, verify a test member loses mapped roles, keeps unrelated roles and stays in Discord. A new link cancels that account’s automatic removals. The regular linked-account rules then apply.
 
 This setting covers **all** current mappings, including baseline and provisioned squad roles, even if another bot or a person granted them. The guild owner, bots, system accounts, pending members, @everyone and integration-managed roles are excluded. New mappings become eligible on later scans. Changes to nicknames do not restart timers. A missing role or member at a successful scan cancels the corresponding timer. A failed roster read prevents removals for unlinked accounts on that pass. Discord permission failures remain pending for retry.
 
 Saving with automatic cleanup off, disabling the connector or switching to Grant only or Preview cancels automatic timers. A return to Normal starts fresh timers on the next scan if automatic cleanup is enabled. Separately approved manual actions remain subject to the manual switch. To stop both types of unlinked removal, turn off both switches and save. Disabling an entire connector also affects linked accounts.
+
+### Removing unmapped Discord roles
+
+**This includes guests and moderators.** For a Discord server that should require a SeAT link for every removable role, turn on both **Automatically remove all mapped roles from unlinked Discord members** and **Also remove unmapped Discord roles**. Existing installations stay mapped-only unless you enable the second switch. The manual removal setting is independent.
+
+1. For a new rollout, choose **Preview only**, enable both switches and save. Preview pauses changes, including normal sync and new joins. Switching to Preview cancels any automatic timers on this connector.
+2. Open **Migration dashboard → Read platform members**. Check unlinked accounts and the Discord role names and IDs. The linked-account table flags full access loss. The bot fetches the exact live roles for departing accounts at enforcement time.
+3. Choose **Normal**, set the grace period and save. With zero grace, the next sync can remove roles from every eligible unlinked member in this guild. With a positive grace period each newly discovered unlinked role gets its own timer. A linked account losing View, Join or active status uses the existing account grace period, including time already elapsed. Once that expires, the bot attempts to remove all eligible roles in the same pass, even when SeAT previously granted none.
+4. Run **Force Sync** and review failures and pending removals. Losing a squad alone affects the applicable mapped roles. A voluntary Reset removes managed grants immediately and the resulting unlinked account is subject to subsequent scans. Disabling a connector does not trigger expanded removal.
+5. To return to mapped-only cleanup, turn off **Also remove unmapped Discord roles** and save. This cancels unmapped automatic timers. Roles already removed by Discord are not restored automatically. A newly linked eligible member receives their current SeAT grants.
+
+Members stay on Discord. The server owner, bots, system accounts, pending members, @everyone and integration-managed roles are excluded from expanded cleanup. The bot needs Manage Roles and a role above each role it must remove. Discord can deny removals even for an administrator bot. Failed attempts remain pending for retry. Check @everyone, direct channel permissions, protected roles and other bots separately. Removing roles does not guarantee loss of every channel permission.
 
 ### Manual cleanup
 
