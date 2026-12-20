@@ -8,11 +8,11 @@ Use one connector per destination. You can run multiple servers of the same type
 
 ## Migrating an existing community
 
-Read the [migration and Force Sync guide](MIGRATION.md) before rollout. Set Preview only or Grant only on the connector before adding live members. Version 1.5.0 adds a database migration. Existing connectors keep Normal mode and immediate revocation until you change the settings.
+Read the [migration and Force Sync guide](MIGRATION.md) before rollout. Set Preview only or Grant only on the connector before adding live members. Version 1.5.1 adds a database migration for automatic Discord cleanup. Upgrades preserve existing modes, grace periods and manual approvals. Automatic removal from unlinked Discord members is off by default.
 
 ## Install on SeAT 5 with Docker
 
-SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.5.0** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
+SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.5.1** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
 
 Before changing a working local installation, confirm the package source and available versions in a one-off container.
 
@@ -65,7 +65,7 @@ See [switch to the stock SeAT image](MUMBLE.md) for migration, verification and 
 
 ## Install without Docker
 
-From the SeAT 5 application root, with a backup and v1.5.0 or later available on Packagist, run the following as the application user.
+From the SeAT 5 application root, with a backup and v1.5.1 or later available on Packagist, run the following as the application user.
 
 ~~~sh
 composer require clarynaa/connector-services
@@ -91,6 +91,8 @@ For example, add **Main Discord** and **FC Discord** with different guild IDs. G
 ### Discord
 
 Create a [Discord application](https://discord.com/developers/applications) and install its bot in each managed guild. Give it Create Instant Invite for guild joins and Manage Roles for role synchronization. Put its highest role above every role it manages. For optional nickname sync, also grant Manage Nicknames and place the bot above the members it will rename. Kick Members and Ban Members are unnecessary. Use the application's client ID, client secret and raw bot token. Enable Developer Mode in Discord to copy guild and role IDs. Register each generated callback in the application's OAuth2 redirects.
+
+For member lists and automatic cleanup, enable **Bot → Privileged Gateway Intents → Server Members Intent** in the Discord Developer Portal for each bot application. Administrator permission alone does not enable this API. In **Migration dashboard**, use **Read platform members** to check the list first. With **Automatically remove all mapped roles from unlinked Discord members** enabled, all mapped roles held by eligible unlinked members of this guild are subject to removal in Normal mode after grace. This includes guest roles assigned by hand. See [automatic cleanup](MIGRATION.md#automatic-discord-cleanup).
 
 The player authorizes **identify** and **guilds.join**. The bot adds the verified account to the guild, then adds or removes individual mapped roles. It leaves the Discord member in the guild on loss of access. Restrict private channels to mapped roles and check what @everyone and any independent roles can still see. The short-lived player access token is encrypted while the join is pending and discarded after the guild accepts the request. Discord membership screening may require another step in Discord. If a token expires during an outage, reset and authorize again after fixing the bot.
 
@@ -142,7 +144,7 @@ The number is the local server ID in its editor URL. Failures return a nonzero e
 
 If Discord denies removal of one role with HTTP 403, other removals for that member still run. The link stays flagged for retry. Correct the bot permissions and hierarchy, then verify the member in Discord. Rate limits and service outages can delay cleanup. See [test access removal](SQUAD-ROLES.md#test-discord-access-removal).
 
-**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Roles outside the plug-in’s managed grants stay untouched. For unlinked accounts, only an explicit roster check or approved cleanup accesses member lists. Cleanup is off by default and requires approval for each individual grant. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
+**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Roles outside the plug-in’s managed grants stay untouched. Unlinked cleanup is off by default. It requires manual approval per grant unless an administrator enables automatic cleanup on a Discord server. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
 
 To retire a server, choose Normal, check your grace period, disable it, let synchronization finish and delete it once the link count reaches zero. Keep the credentials valid until cleanup succeeds. Before uninstalling, retire all servers this way. Rolling back the database migration destroys the local records and cannot perform remote cleanup.
 

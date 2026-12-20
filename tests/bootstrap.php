@@ -74,4 +74,6 @@ $roleMigration = require glob(__DIR__.'/../database/migrations/*.php')[2];
 $roleMigration->up();
 $controlsMigration = require glob(__DIR__.'/../database/migrations/*.php')[3];
 $controlsMigration->up();
+$automaticMigration = require glob(__DIR__.'/../database/migrations/*.php')[4];
+$automaticMigration->up();
 register_shutdown_function(static fn () => app('files')->deleteDirectory($base));

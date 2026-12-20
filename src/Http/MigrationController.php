@@ -60,7 +60,7 @@ class MigrationController
 
     public function approve(Request $request, Server $server)
     {
-        abort_unless($server->enabled && !empty($server->policy['unlinked']) && $server->mode() !== 'preview', 403);
+        abort_unless($server->enabled && !$server->automaticCleanup() && !empty($server->policy['unlinked']) && $server->mode() !== 'preview', 403);
         $selections = $request->input('selections');
         abort_unless($request->boolean('confirm') && is_array($selections) && count($selections) > 0
             && count($selections) <= 200 && count(array_filter($selections, 'is_string')) === count($selections), 422);
@@ -86,7 +86,7 @@ class MigrationController
 
     public function cancel(Server $server, int $cleanup)
     {
-        $server->cleanups()->findOrFail($cleanup)->delete();
+        $server->cleanups()->where('automatic', false)->findOrFail($cleanup)->delete();
         return redirect()->route('connectors.migration', $server)->with('success', __('connectors::ui.saved'));
     }
 }

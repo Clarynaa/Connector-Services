@@ -165,6 +165,8 @@ check(count($kernel->calls) === 1 && Cache::get('connectors:force:'.$migrating->
     'queued command skips after change to preview');
 Carbon::setTestNow();
 
+require __DIR__.'/automatic.php';
+
 // Verify provider-specific membership discovery and protected grants.
 Http::swap(new Illuminate\Http\Client\Factory());
 Http::preventStrayRequests();

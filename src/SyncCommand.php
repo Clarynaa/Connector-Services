@@ -44,7 +44,7 @@ class SyncCommand extends Command
             $servers = Server::where('enabled', true)
                 ->when($this->option('server'), fn ($q, $id) => $q->whereKey($id));
             foreach ($servers->lazyById() as $server) {
-                if (($this->option('preview') || $server->mode() === 'preview') && !empty($server->policy['unlinked'])) {
+                if (($this->option('preview') || $server->mode() === 'preview') && ($server->automaticCleanup() || !empty($server->policy['unlinked']))) {
                     foreach ($server->cleanups()->lazyById() as $job) {
                         $due = $job->due($server);
                         $this->output->writeln("server={$server->id} unlinked={$job->member} revoke role:{$job->role} "

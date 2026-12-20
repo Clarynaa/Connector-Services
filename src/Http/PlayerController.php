@@ -4,10 +4,10 @@ namespace SeatPlugins\ConnectorServices\Http;
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Log, RateLimiter};
+use Illuminate\Support\Facades\{Cache, Log, RateLimiter};
 use Illuminate\Support\Str;
 use SeatPlugins\ConnectorServices\Drivers\{Mumble, OAuth};
-use SeatPlugins\ConnectorServices\{Link, Server, Synchronizer};
+use SeatPlugins\ConnectorServices\{Cleanup, Link, Server, Synchronizer};
 use Throwable;
 
 class PlayerController
@@ -113,15 +113,23 @@ class PlayerController
 
     private function connect(Request $request, Server $server, string $id, ?string $secret)
     {
-        try {
+        $create = function () use ($request, $server, $id, $secret) {
             $link = $server->links()->create([
                 'user_id' => $request->user()->id, 'remote_id' => $id, 'secret' => $secret, 'managed' => [],
             ]);
+            if ($server->driver === 'discord' || !empty($server->policy['unlinked'])) {
+                $server->cleanups()->where($server->driver === 'mumble' ? 'name' : 'member', $id)->delete();
+            }
+            return $link;
+        };
+        try {
+            $link = $server->driver === 'discord'
+                ? Cache::lock(Cleanup::memberLock($server, $id), 90)->block(10, $create)
+                : $create();
         } catch (UniqueConstraintViolationException $e) {
             return redirect()->route('connectors.index')->with('error', __('connectors::ui.duplicate'));
-        }
-        if (!empty($server->policy['unlinked'])) {
-            $server->cleanups()->where($server->driver === 'mumble' ? 'name' : 'member', $id)->delete();
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+            return $this->failure($server, $e);
         }
         return $this->reconcile($server, $link);
     }

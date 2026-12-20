@@ -59,6 +59,7 @@ class SettingsController
             'until' => 'nullable|date_format:Y-m-d\TH:i',
             'notify' => 'sometimes|boolean',
             'unlinked' => 'sometimes|boolean',
+            'auto_unlinked' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
             'bindings' => 'nullable|array|max:40',
             'bindings.*' => 'array:squad,role,auto,create',
             'bindings.*.create' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
@@ -95,7 +96,7 @@ class SettingsController
         ];
         $attributes = [];
         foreach (array_keys($rules) as $key) {
-            $attributes[$key] = in_array($key, ['mode', 'minutes', 'until', 'notify', 'unlinked'], true)
+            $attributes[$key] = in_array($key, ['mode', 'minutes', 'until', 'notify', 'unlinked', 'auto_unlinked'], true)
                 ? __('connectors::migration.'.$key) : __('connectors::ui.'.($labels[$key] ?? $key));
         }
         $messages = array_fill_keys(['array', 'boolean', 'integer', 'min', 'regex', 'string', 'url'],
@@ -181,6 +182,7 @@ class SettingsController
                 'since' => $server->mode() === $data['mode'] ? ($server->policy['since'] ?? 0) : now()->timestamp,
                 'until' => $data['mode'] === 'grant' && !empty($data['until']) ? strtotime($data['until'].' UTC') : null,
                 'notify' => $request->boolean('notify'), 'unlinked' => $request->boolean('unlinked'),
+                'auto_unlinked' => $adapter instanceof Discord && $request->boolean('auto_unlinked'),
             ];
             $server->policy = $policy;
         }
@@ -190,7 +192,15 @@ class SettingsController
             'enabled' => $request->boolean('enabled'), 'credentials' => $credentials, 'bindings' => $bindings,
         ])->save();
         if (isset($policy) && !$policy['unlinked']) {
-            $server->cleanups()->delete();
+            $server->cleanups()->where('automatic', false)->delete();
+        }
+        if ($server->driver === 'discord') {
+            $automatic = $server->cleanups()->where('automatic', true);
+            if (!$server->automaticCleanup() || !$server->enabled || $server->mode() !== 'normal') {
+                $automatic->delete();
+            } else {
+                $automatic->whereNotIn('role', $server->boundRoles())->delete();
+            }
         }
         return redirect()->route('connectors.edit', $server)->with('success', __('connectors::ui.saved'));
     }

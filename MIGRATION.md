@@ -1,10 +1,10 @@
 # Introducing Connector Services to an existing community
 
-Version 1.5.0 adds independent controls for each Discord guild, Slack workspace, QQ group and Mumble virtual server. New and existing servers default to **Normal**, zero minutes of grace, notices off and unlinked cleanup off. This preserves the earlier behavior. Choose protection before you add bindings or give new users access.
+Version 1.5.0 adds independent controls for each Discord guild, Slack workspace, QQ group and Mumble virtual server. Version 1.5.1 adds optional automatic cleanup for unlinked Discord members. New servers default to **Normal**, zero minutes of grace, notices off and unlinked cleanup off. This preserves the earlier behavior. Choose protection before you add bindings or give new users access.
 
 ## Upgrade an existing SeAT 5 Docker installation
 
-Back up your database and .env. Keep APP_KEY, SEAT_PLUGINS, Mumble settings and any existing links. There is one new migration. It adds nullable policy and loss tracking fields and a table for manually approved cleanup. Wait until Composer shows v1.5.0 or later among the available versions.
+Back up your database and .env. Keep APP_KEY, SEAT_PLUGINS, Mumble settings and any existing links. From v1.5.0 there is one new migration. It records which removals were discovered automatically and preserves existing manual approvals. Wait until Composer shows v1.5.1 or later among the available versions.
 
 ~~~sh
 cd /opt/seat-docker
@@ -19,7 +19,7 @@ docker compose up -d --no-deps --force-recreate front
 docker compose logs --tail=40 front
 ~~~
 
-After startup, verify the installed version and check that the migration ending in connector_migration_controls is marked Ran.
+After startup, verify the installed version and check that the migration ending in connector_automatic_cleanup is marked Ran.
 
 ~~~sh
 docker compose exec -T front composer show clarynaa/connector-services
@@ -38,8 +38,8 @@ The dashboard and Force Sync require **Manage communication servers**. Keep this
 ## Recommended rollout
 
 1. Go to **Communications → Communication Settings → Configure**. On a new connector you can choose the mode before the first save. Choose **Preview only** to review the configuration with no changes to the platform. Existing linked accounts remain linked. New joins, Reset, nickname writes and automatic provisioning are blocked. Saving an existing Discord role by name can read its ID. Create if missing is blocked.
-2. Open **Migration dashboard**. Review the linked pilots, applicable roles and planned removals. Pending removals count affected links plus approved unlinked actions. The plan comes from SeAT, so it can show planned removals for grants already removed manually. Automatic roles without remote IDs appear as squad targets. Use **Read platform members** for a live, read-only list of unlinked members.
-3. Choose **Grant only** to let pilots link and receive eligible roles. Pick an optional UTC deadline, for example 30 days from today, and set the grace period to 7 days. Enable SeAT notices. Keep manual unlinked cleanup off unless explicitly needed. Save the server.
+2. Open **Migration dashboard**. Review the linked pilots, applicable roles and planned removals. Pending removals count affected links plus scheduled unlinked actions. The plan comes from SeAT, so it can show planned removals for grants already removed manually. Automatic roles without remote IDs appear as squad targets. Use **Read platform members** for a live, read-only list of unlinked members.
+3. Choose **Grant only** to let pilots link and receive eligible roles. Pick an optional UTC deadline, for example 30 days from today, and set the grace period to 7 days. Enable SeAT notices. Keep both unlinked cleanup switches off until you review the roster. Save the server.
 4. Use **Force Sync** to queue an immediate pass for just that server. It respects the mode and grace period. It cannot accelerate a grace timer or bypass permission checks. In Preview it opens the report instead. Refresh the dashboard to see the last manual run status. The five-minute schedule continues independently.
 5. When the UTC deadline arrives the effective mode becomes Normal. A blank deadline keeps Grant only active until you change it. Check the dashboard before the transition. A newly detected loss starts its grace period on the first Normal pass. With a seven-day grace period, an ineligible grant remains for at least those seven days. Restore the person's eligibility before the next enforcement pass to cancel the pending removal.
 
@@ -54,7 +54,23 @@ The dashboard and Force Sync require **Manage communication servers**. Keep this
 
 ## Unlinked accounts
 
-No unlinked member is automatically swept at the deadline. The optional cleanup switch enables a separate approval process. Select the exact member and role pairs on the dashboard, confirm and schedule. Only currently bound roles are offered. Up to 200 pairs can be scheduled per submission. Cancel pending items individually or switch off unlinked cleanup to cancel them all.
+Normal mode alone reconciles linked accounts and processes approved removals. **Read platform members** is always read-only.
+
+### Automatic Discord cleanup
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), open the bot application and enable **Bot → Privileged Gateway Intents → Server Members Intent**. Give the bot Manage Roles and position it above every mapped role.
+2. Use **Migration dashboard → Read platform members**. Review every unlinked member with mapped roles. A dash indicates no mapped roles. Give guests a separate unmapped role if they should keep access.
+3. In **Configure**, enable **Automatically remove all mapped roles from unlinked Discord members** for that server. The manual removal switch is independent and can remain off. In **Normal**, choose the server grace period and save. **Immediate** applies to all affected members, including linked accounts with pending access losses.
+4. Use **Force Sync** or wait for the five-minute schedule. The first successful Normal scan starts a separate timer for each member and role. With zero grace the same run attempts removal. With a positive grace period the dashboard shows automatic jobs and their deadlines. Force Sync respects the timers.
+5. Verify a test member loses mapped roles, keeps unrelated roles and stays in Discord. A new link cancels that account’s automatic removals. The regular linked-account rules then apply.
+
+This setting covers **all** current mappings, including baseline and provisioned squad roles, even if another bot or a person granted them. The guild owner, bots, system accounts, pending members, @everyone and integration-managed roles are excluded. New mappings become eligible on later scans. Changes to nicknames do not restart timers. A missing role or member at a successful scan cancels the corresponding timer. A failed roster read prevents removals for unlinked accounts on that pass. Discord permission failures remain pending for retry.
+
+Saving with automatic cleanup off, disabling the connector or switching to Grant only or Preview cancels automatic timers. A return to Normal starts fresh timers on the next scan if automatic cleanup is enabled. Separately approved manual actions remain subject to the manual switch. To stop both types of unlinked removal, turn off both switches and save. Disabling an entire connector also affects linked accounts.
+
+### Manual cleanup
+
+With automatic cleanup off, enable **Allow manual removal of selected roles from unlinked members**. Select the exact member and role pairs on the dashboard, confirm and schedule. Only currently bound roles are offered. Up to 200 pairs can be scheduled per submission. Cancel pending items individually or switch off unlinked cleanup to cancel them all.
 
 An approved removal waits for Normal and the applicable grace period. Before a write, the plug-in rechecks membership, name, active bindings and links. A changed identity or new link cancels that selection. Only the selected role membership is targeted. There is no Discord kick, deletion of an unlinked Mumble registration or group-wide purge. Review guests and service accounts manually before scheduling anything.
 

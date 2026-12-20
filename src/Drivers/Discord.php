@@ -177,6 +177,9 @@ class Discord extends OAuth
         }
 
         $response = $bot()->get($url);
+        if ($response->status() === 429) {
+            throw new \RuntimeException('Discord rate limit', 429);
+        }
         if ($link->removing && $response->json('code') === 10007) {
             return null; // Unknown Member
         }
@@ -193,6 +196,9 @@ class Discord extends OAuth
                 continue;
             }
             $result = $bot()->send($add ? 'PUT' : 'DELETE', "$url/roles/$role");
+            if ($result->status() === 429) {
+                throw new \RuntimeException('Discord rate limit', 429);
+            }
             if (!$add && $result->status() === 403) {
                 $removalDenied = true;
                 continue;

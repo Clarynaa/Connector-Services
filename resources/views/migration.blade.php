@@ -61,23 +61,36 @@
 </div>
 <div class="card"><div class="card-body">
     <h3 class="h5">{{ __('connectors::migration.outside') }}</h3>
-    <p>{{ __('connectors::migration.safe') }}</p>
+    @if($server->automaticCleanup())
+        <p class="alert alert-warning"><strong>{{ __('connectors::migration.auto_unlinked') }}</strong><br>
+            {{ __('connectors::migration.auto_help') }}</p>
+    @else
+        <p>{{ __('connectors::migration.safe') }}</p>
+    @endif
     @foreach($jobs as $job)
         <form method="post" action="{{ route('connectors.cancel', [$server, $job->id]) }}" class="mb-2">
             @csrf @method('DELETE')
-            {{ $job->name }} ({{ $job->member }}) · {{ $job->role }}
+            {{ $job->name }} ({{ $job->member }}) · {{ $label($job->role) }}
             @include('connectors::due', ['due' => $job->due($server)])
             @if($job->failed)<span class="badge badge-warning">{{ __('connectors::ui.failed') }}</span>@endif
-            <button class="btn btn-sm cs-secondary">{{ __('connectors::migration.cancel') }}</button>
+            @if($job->automatic)
+                <span class="badge badge-warning">{{ __('connectors::migration.automatic') }}</span>
+            @else
+                <button class="btn btn-sm cs-secondary">{{ __('connectors::migration.cancel') }}</button>
+            @endif
         </form>
     @endforeach
     <form method="post" action="{{ route('connectors.roster', $server) }}">
         @csrf
         <button class="btn cs-secondary"><i class="fas fa-users mr-1"></i>{{ __('connectors::migration.scan') }}</button>
     </form>
-    @if($error)<p class="alert alert-warning mt-2">{{ __('connectors::migration.unavailable') }}</p>@endif
+    @if($error)
+        <p class="alert alert-warning mt-2">{{ __('connectors::migration.unavailable') }}
+            @if($server->driver === 'discord') {{ __('connectors::migration.intent') }} @endif
+        </p>
+    @endif
     @if(isset($members))
-        @php($selectable = $server->enabled && !empty($server->policy['unlinked']) && $server->mode() !== 'preview')
+        @php($selectable = $server->enabled && !$server->automaticCleanup() && !empty($server->policy['unlinked']) && $server->mode() !== 'preview')
         <form method="post" action="{{ route('connectors.approve', $server) }}">
             @csrf
             <div class="table-responsive">

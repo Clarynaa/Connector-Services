@@ -30,6 +30,15 @@
             <label class="custom-control-label" for="{{ $field }}">{{ __('connectors::migration.'.$field) }}</label>
         </div>
     @endforeach
+    @if($server->driver === 'discord')
+        <div class="custom-control custom-switch mt-3">
+            <input type="hidden" name="auto_unlinked" value="0">
+            <input class="custom-control-input" type="checkbox" value="1" name="auto_unlinked" id="auto_unlinked"
+                aria-describedby="auto_help" @checked(old('auto_unlinked', $server->automaticCleanup()))>
+            <label class="custom-control-label" for="auto_unlinked">{{ __('connectors::migration.auto_unlinked') }}</label>
+            <small id="auto_help" class="form-text text-muted">{{ __('connectors::migration.auto_help') }}</small>
+        </div>
+    @endif
     @if($server->exists)
         <a href="{{ route('connectors.migration', $server) }}" class="btn cs-secondary mt-3">{{ __('connectors::migration.dashboard') }}</a>
     @endif

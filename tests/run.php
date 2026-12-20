@@ -345,6 +345,7 @@ $schedule = app(Illuminate\Console\Scheduling\Schedule::class);
 check(collect($schedule->events())->contains(fn ($event) => str_contains($event->command, 'connector-services:sync')
     && $event->expression === '*/5 * * * *'), 'recurring sync registered');
 $savedLinks = Link::count();
+$automaticMigration->down();
 $controlsMigration->down();
 check($savedLinks > 0 && Link::count() === $savedLinks && $voice->fresh()->squadRoles()->count() === 1,
     'migration rollback preserves accounts and platform mappings');
