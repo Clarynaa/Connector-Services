@@ -16,6 +16,7 @@ api = importlib.import_module(slice_file.stem)
 
 class Voice(api.Server):
     users = {}
+    kicked = []
     groups = [api.Group(name="scouts", add=[5]), api.Group(name="other", add=[9])]
 
     def getRegisteredUsers(self, name, current=None):
@@ -46,7 +47,12 @@ class Voice(api.Server):
         self.groups = groups
 
     def getUsers(self, current=None):
-        return {}
+        return {s: api.User(session=s, userid=uid, name="Pilot", address=(0,)*16)
+                for s, uid in [(42, 10), (43, 20)]}
+
+    def kickUser(self, session, reason, current=None):
+        assert session == 42 and reason == "SeAT"
+        self.kicked.append(session)
 
     def unregisterUser(self, uid, current=None):
         del self.users[uid]
@@ -58,14 +64,19 @@ class Meta(api.Meta):
         return remote
 
 
-def run(remove, reject=False, **extra):
+def run(remove, reject=False, legacy=False, **extra):
     data = {
         "slice": str(slice_file), "proxy": str(proxy), "token": "ice-test",
         "server": 1, "name": "seat-10", "password": "test-password",
         "managed": ["scouts"], "roles": [] if remove else ["scouts"], "remove": remove,
     }
     data.update(extra)
-    proc = subprocess.run([sys.executable, Path(__file__).resolve().parents[1]/"bin/mumble.py"],
+    if legacy or "--legacy" in sys.argv:
+        command = [sys.executable, Path(__file__).resolve().parents[1]/"bin/mumble.py"]
+    else:
+        data["proxy"] = "Meta:tcp -h 127.0.0.1 -p " + str(proxy.ice_getEndpoints()[0].getInfo().port)
+        command = ["php", Path(__file__).resolve().with_name("mumble-client.php")]
+    proc = subprocess.run(command,
                    input=json.dumps(data), text=True, capture_output=True, timeout=10)
     if reject:
         assert proc.returncode != 0
@@ -78,17 +89,18 @@ with Ice.initialize() as ice:
     adapter = ice.createObjectAdapterWithEndpoints("Test", "tcp -h 127.0.0.1 -p 0")
     voice = Voice()
     remote = api.ServerPrx.uncheckedCast(adapter.addWithUUID(voice))
-    proxy = adapter.addWithUUID(Meta())
+    proxy = adapter.add(Meta(), Ice.stringToIdentity("Meta"))
     adapter.activate()
     assert "seat_7_scouts" not in run(False, groups=True)
     run(False, reject=True, create_group="admin")
     assert run(False, create_group="seat_7_scouts") == {"name": "seat_7_scouts"}
     run(False, reject=True, create_group="seat_7_scouts")
     assert not voice.users and len(voice.groups) == 3 and voice.groups[-1].inheritable
-    run(False, roles=["seat_7_scouts"], managed=["seat_7_scouts"])
+    run(False, legacy=True, roles=["seat_7_scouts"], managed=["seat_7_scouts"])
     assert voice.groups[-1].add == [10]
     run(False, roles=[], managed=["seat_7_scouts"])
     assert not voice.groups[-1].add
+    assert voice.users == {10: "seat-10"}  # reused the Python-created registration
     run(False)
     run(False)
     assert voice.users == {10: "seat-10"}
@@ -105,4 +117,10 @@ with Ice.initialize() as ice:
     run(True, uid=10)
     run(True, uid=10)
     assert not voice.users and voice.groups[0].add == [5]
+    assert voice.kicked == [42]
+    assert run(False) == {"uid": 10, "name": "seat-10"}
+    voice.groups[1].add = list(range(300))
+    run(False, uid=10, roles=[])
+    assert voice.groups[1].add == list(range(300))
+    run(True, uid=10)
     print("PASS", slice_file.name, "registration, role sync, safe rename, collision, reset and retry")

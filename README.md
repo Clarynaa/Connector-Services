@@ -8,7 +8,7 @@ Use one connector per destination. You can run multiple servers of the same type
 
 ## Install on SeAT 5 with Docker
 
-SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.3.1** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
+SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.4.0** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
 
 Before changing a working local installation, confirm the package source and available versions in a one-off container.
 
@@ -16,7 +16,7 @@ Before changing a working local installation, confirm the package source and ava
 docker compose run --rm --no-deps --entrypoint composer front show --all clarynaa/connector-services
 ~~~
 
-1. If you are using Mumble, check the [Mumble runtime](#mumble-runtime-for-docker) first. An existing working Python and Ice setup can stay in place.
+1. If you are using Mumble, check the [Mumble runtime](#mumble-runtime-for-docker) first. The stock SeAT 5 image supports direct Mumble sync over private Ice TCP.
 2. If you have a local copy of this plug-in, follow [Switch from a local copy](#switch-from-a-local-copy) before recreating containers.
 3. Append `,clarynaa/connector-services` to the existing `SEAT_PLUGINS` line in `.env`. Preserve other entries. If the list was empty, use `SEAT_PLUGINS=clarynaa/connector-services`.
 4. Recreate the app services. Wait for startup and migrations to finish. This briefly interrupts SeAT.
@@ -55,17 +55,13 @@ Expect `vendor/clarynaa/connector-services/src/ServiceProvider.php` under the Se
 
 ### Mumble runtime for Docker
 
-The Mumble helper needs Python 3, ZeroC Ice and the server's matching Slice file. To add Python and Ice to the stock image, place the two files from [docker](docker) under `connector-runtime/` in the Compose directory, then build the image.
+Starting with v1.4.0, the plug-in can connect from PHP directly to a native Mumble server. The standard SeAT 5 image already has the required PHP functions. Keep Mumble on its current host. No custom image, sidecar, Python packages, mounted Slice file or database migration is required for this transport.
 
-~~~sh
-docker build --pull -t seat-connector-mumble:local - < connector-runtime/Dockerfile.mumble
-~~~
-
-Include `connector-runtime/compose.mumble.yaml` last in your Compose file list. Preserve the existing files and project name. Mount the directory containing the matching Slice file read-only in front, worker and scheduler. If you already mount `./packages:/var/www/seat/packages:ro`, place MumbleServer.ice in `packages/ice/` and set `CONNECTORS_ICE_SLICE=/var/www/seat/packages/ice/MumbleServer.ice`. Set the proxy to a private address reachable from those containers. See [Mumble](#mumble) below. Rebuild this image for SeAT base image upgrades. Plug-in releases alone do not require an image rebuild.
+See [switch to the stock SeAT image](MUMBLE.md) for migration, verification and rollback. Keep the Ice proxy in the Compose environment and the write secret in the existing server settings.
 
 ## Install without Docker
 
-From the SeAT 5 application root, with a backup and v1.3.1 or later available on Packagist, run the following as the application user.
+From the SeAT 5 application root, with a backup and v1.4.0 or later available on Packagist, run the following as the application user.
 
 ~~~sh
 composer require clarynaa/connector-services
@@ -111,17 +107,15 @@ Slack and QQ require existing workspace or group membership for verification. Yo
 
 ### Mumble
 
-Use the server's built-in registration system, root ACL groups and a protected Ice endpoint. Install Python 3, ZeroC Ice 3.7 Python bindings and the matching Ice Slice files on both the web and scheduler hosts. On Debian the packages are python3-zeroc-ice and zeroc-ice-slice. PHP must allow proc_open. Obtain the .ice file matching the server version. This example assumes SeAT and Mumble share a network namespace. Inside Docker, replace 127.0.0.1 with the private host address and adjust the Slice path.
+Use the built-in Mumble registration system, root ACL groups and a protected Ice endpoint. Set the proxy in SeAT's environment. Replace the example address with the server's address on your trusted private network.
 
 ~~~ini
-CONNECTORS_PYTHON=/usr/bin/python3
-CONNECTORS_ICE_SLICE=/usr/share/mumble-server/MumbleServer.ice
-CONNECTORS_ICE_PROXY="Meta:tcp -h 127.0.0.1 -p 6502"
+CONNECTORS_ICE_PROXY="Meta:tcp -h 192.0.2.1 -p 6502"
 ~~~
 
-Mumble 1.4 uses Murmur.ice and 1.5 uses MumbleServer.ice. Adjust the path to match your installation. Ice must be reachable by the PHP processes. Bind it to loopback or a protected network and use an encrypted tunnel for cross-host traffic. Never expose the administrative Ice port publicly. Use the Ice write secret in server settings. Environment changes require refreshing SeAT's config cache.
+Restrict TCP access to the SeAT containers. Ice TCP carries secrets in plaintext. Use a private tunnel across hosts. Never publish the Ice port through a public firewall or reverse proxy. Enter the Ice write secret in Communication Settings. See [Mumble configuration](MUMBLE.md) for the read-only diagnostic and optional Python transport.
 
-Configure one virtual server ID per entry on the Ice instance. Enter the client-facing host and optional port. Bind an existing root group by exact name or select automatic creation. Set channel ACLs in Mumble. Join creates a unique registration with a generated password visible to its owner under Info. The bundled helper receives credentials on standard input. It preserves unrelated groups and removes the registration on reset. Use a dedicated server without a competing external authenticator or concurrent ACL writer.
+Configure one virtual server ID per entry on the Ice instance. Enter the client-facing host and optional port. Bind an existing root group by exact name or select automatic creation. Set channel ACLs in Mumble. Join creates a unique registration with a generated password visible to its owner under Info. The connector preserves unrelated groups and removes its registration on reset. Use a dedicated server without a competing external authenticator or concurrent ACL writer.
 
 ## Synchronization and removal
 
@@ -154,7 +148,7 @@ From an extracted package with Composer dependencies installed and PDO SQLite av
 
 ~~~sh
 TEST_AUTOLOAD="$PWD/vendor/autoload.php" php vendor/clarynaa/connector-services/tests/run.php
-/usr/bin/python3 vendor/clarynaa/connector-services/tests/mumble.py /path/to/MumbleServer.ice
+TEST_AUTOLOAD="$PWD/vendor/autoload.php" /usr/bin/python3 vendor/clarynaa/connector-services/tests/mumble.py /path/to/MumbleServer.ice
 ~~~
 
-The PHP suite uses a disposable SQLite database, actual SeAT models, policy classes and role checkbox templates, isolated Blade layout and simulated provider responses. The Python test creates a temporary loopback Ice server. Neither suite uses production credentials. Verify a join, a squad change and a reset in each real service before rolling out to the alliance.
+The PHP suite uses a disposable SQLite database, actual SeAT models, policy classes and role checkbox templates, isolated Blade layout and simulated provider responses. The optional integration test requires Python and ZeroC Ice on the test host. It creates a temporary loopback Ice server and tests migration from the original driver to PHP. Append `--legacy` to exercise only the original driver. Neither suite uses production credentials. Verify a join, a squad change and a reset in each real service before rolling out to the alliance.

@@ -45,7 +45,7 @@ class ServiceProvider extends AbstractSeatPlugin
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncCommand::class]);
+            $this->commands([SyncCommand::class, MumbleCheckCommand::class]);
             $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) {
                 $schedule->command('connector-services:sync')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
             });

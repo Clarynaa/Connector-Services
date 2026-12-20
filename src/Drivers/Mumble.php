@@ -4,6 +4,7 @@ namespace SeatPlugins\ConnectorServices\Drivers;
 
 use Illuminate\Support\Facades\Cache;
 use SeatPlugins\ConnectorServices\{Link, Server};
+use SeatPlugins\ConnectorServices\Mumble\{IceConnection, NativeClient};
 use Symfony\Component\Process\Process;
 
 class Mumble extends Driver
@@ -60,10 +61,24 @@ class Mumble extends Driver
         ];
     }
 
+    public function transport(): string
+    {
+        $driver = config('connector-services.mumble_driver', 'auto');
+        if ($driver === 'auto') {
+            return IceConnection::supports((string) config('connector-services.ice_proxy')) ? 'php' : 'python';
+        }
+        $this->check(in_array($driver, ['php', 'python'], true));
+        return $driver;
+    }
+
     private function request(Server $server, array $payload): ?array
     {
         // Root ACL updates are read-modify-write. Serialize them across users.
         return Cache::lock('connectors:mumble:'.$server->id, 45)->block(4, function () use ($server, $payload) {
+            if ($this->transport() === 'php') {
+                $ice = new IceConnection(config('connector-services.ice_proxy'), $server->credentials['token'], (int) $server->target);
+                return (new NativeClient($ice))->request($payload);
+            }
             $process = new Process([config('connector-services.python'), __DIR__.'/../../bin/mumble.py']);
             $process->setTimeout(25);
             $process->setInput(json_encode([
