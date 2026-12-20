@@ -3,7 +3,6 @@
 namespace SeatPlugins\ConnectorServices;
 
 use Illuminate\Console\Command;
-use Seat\Web\Models\User;
 
 class SyncCommand extends Command
 {
@@ -45,10 +44,21 @@ class SyncCommand extends Command
             $servers = Server::where('enabled', true)
                 ->when($this->option('server'), fn ($q, $id) => $q->whereKey($id));
             foreach ($servers->lazyById() as $server) {
+                if (($this->option('preview') || $server->mode() === 'preview') && !empty($server->policy['unlinked'])) {
+                    foreach ($server->cleanups()->lazyById() as $job) {
+                        $due = $job->due($server);
+                        $this->output->writeln("server={$server->id} unlinked={$job->member} revoke role:{$job->role} "
+                            .($due ? gmdate('c', $due) : 'held'), \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
+                    }
+                }
+                if (!$this->option('preview') && !Cleanup::process($server)) {
+                    $this->warn("Server {$server->id} — unlinked role cleanup incomplete.");
+                    $failed++;
+                }
                 if (!$server->hasAutoRoles()) {
                     continue;
                 }
-                if ($this->option('preview')) {
+                if ($this->option('preview') || $server->mode() === 'preview') {
                     foreach (RoleProvisioner::targets($server) as $id => $name) {
                         $this->output->writeln("server={$server->id} squad=$id role=$name",
                             \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
@@ -63,10 +73,15 @@ class SyncCommand extends Command
         }
         foreach ($links->lazyById(100) as $link) {
             $count++;
-            if ($this->option('preview')) {
-                $server = $link->server;
-                $user = User::find($link->user_id);
-                $eligible = !$link->removing && $user && $server->joinable($user);
+            $server = $link->server;
+            if ($this->option('preview') || $server->mode() === 'preview') {
+                if ($test) {
+                    $this->error('Preview mode prevents writes.');
+                    return self::FAILURE;
+                }
+                $plan = new AccessPlan($link);
+                $user = $plan->user;
+                $eligible = !$plan->unlink;
                 if (!$prepared && $eligible && $server->hasAutoRoles()) {
                     foreach (RoleProvisioner::targets($server, $server->memberSquads($user)) as $id => $role) {
                         $this->output->writeln("server={$server->id} squad=$id role=$role",
@@ -78,6 +93,10 @@ class SyncCommand extends Command
                 $mode = $server->sync_names ? 'on' : 'off';
                 $this->output->writeln("link={$link->id} server={$server->id} {$server->name} user={$link->user_id} auto=$mode  $name",
                     \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
+                foreach ($plan->due as $key => $time) {
+                    $this->output->writeln("  revoke $key ".($time ? gmdate('c', $time) : 'held'),
+                        \Symfony\Component\Console\Output\OutputInterface::OUTPUT_RAW);
+                }
                 continue;
             }
             if (!$sync->run($link, testName: $test, prepared: $prepared)) {

@@ -40,6 +40,7 @@ class ServiceProvider extends AbstractSeatPlugin
                 Access::registerServers();
             }
         });
+        View::composer('web::includes.notifications', static fn () => Notices::display());
         View::composer('web::configuration.access.partials.permissions', static function () {
             Access::translateServers();
         });

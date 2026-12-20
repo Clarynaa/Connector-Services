@@ -19,11 +19,16 @@
     <article class="card">
         <div class="card-body d-flex flex-column flex-sm-row align-items-sm-center">
             @include('connectors::identity', ['settings' => true])
-            <a class="btn btn-primary cs-action ml-sm-3 mt-3 mt-sm-0" href="{{ route('connectors.edit', $server) }}">{{ __('connectors::ui.configure') }}</a>
+            <div class="ml-sm-3 mt-3 mt-sm-0 text-sm-right">
+                <div class="mb-2"><span class="badge badge-info">{{ __('connectors::migration.'.$server->mode()) }}</span></div>
+                @include('connectors::force')
+                <a class="btn cs-secondary mb-1" href="{{ route('connectors.migration', $server) }}">{{ __('connectors::migration.dashboard') }}</a>
+                <a class="btn btn-primary mb-1" href="{{ route('connectors.edit', $server) }}">{{ __('connectors::ui.configure') }}</a>
+            </div>
         </div>
     </article>
 @empty
     <div class="card"><div class="card-body">{{ __('connectors::ui.empty') }}</div></div>
 @endforelse
-<a class="btn btn-default" href="{{ route('connectors.index') }}">{{ __('connectors::ui.platforms') }}</a>
+<a class="btn cs-secondary" href="{{ route('connectors.index') }}">{{ __('connectors::ui.platforms') }}</a>
 @endsection

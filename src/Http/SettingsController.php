@@ -54,6 +54,11 @@ class SettingsController
             'description' => 'nullable|string|max:500',
             'enabled' => 'required|boolean',
             'sync_names' => 'sometimes|boolean',
+            'mode' => 'sometimes|required|in:normal,grant,preview',
+            'minutes' => 'required_with:mode|integer|between:0,525600',
+            'until' => 'nullable|date_format:Y-m-d\TH:i',
+            'notify' => 'sometimes|boolean',
+            'unlinked' => 'sometimes|boolean',
             'bindings' => 'nullable|array|max:40',
             'bindings.*' => 'array:squad,role,auto,create',
             'bindings.*.create' => $adapter instanceof Discord ? 'sometimes|boolean' : 'prohibited',
@@ -90,11 +95,15 @@ class SettingsController
         ];
         $attributes = [];
         foreach (array_keys($rules) as $key) {
-            $attributes[$key] = __('connectors::ui.'.($labels[$key] ?? $key));
+            $attributes[$key] = in_array($key, ['mode', 'minutes', 'until', 'notify', 'unlinked'], true)
+                ? __('connectors::migration.'.$key) : __('connectors::ui.'.($labels[$key] ?? $key));
         }
         $messages = array_fill_keys(['array', 'boolean', 'integer', 'min', 'regex', 'string', 'url'],
             __('connectors::ui.invalid_field'));
         $validator = Validator::make($request->all(), $rules, $messages + [
+            'in' => __('connectors::ui.invalid_field'),
+            'date_format' => __('connectors::ui.invalid_field'),
+            'between' => __('connectors::ui.invalid_field'),
             'required' => __('connectors::ui.required_field'),
             'prohibited' => __('connectors::ui.invalid_field'),
             'required_with' => __('connectors::ui.required_field'),
@@ -102,13 +111,17 @@ class SettingsController
             'max' => __('connectors::ui.max_length'),
             'unique' => __('connectors::ui.duplicate_target'),
         ], $attributes);
-        $validator->after(function ($validator) use ($request, $adapter) {
+        $validator->after(function ($validator) use ($request, $adapter, $server) {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
+            if ($request->input('mode') === 'grant' && $request->filled('until')
+                && strtotime($request->input('until').' UTC') <= now()->timestamp) {
+                $validator->errors()->add('until', __('connectors::migration.future'));
+            }
             $rows = collect($request->input('bindings'));
             foreach ($rows as $row) {
-                if (!empty($row['create']) && (!empty($row['auto']) || (int) ($row['squad'] ?? 0) < 1
+                if (!empty($row['create']) && ($request->input('mode', $server->mode()) === 'preview' || !empty($row['auto']) || (int) ($row['squad'] ?? 0) < 1
                     || blank($row['role'] ?? null) || preg_match($adapter->rolePattern(), trim($row['role']))
                     || !$request->boolean('enabled'))) {
                     $validator->errors()->add('bindings', __('connectors::ui.discord_create_invalid'));
@@ -162,11 +175,23 @@ class SettingsController
         if (!$server->exists) {
             $server->target = $data['target'];
         }
+        if (isset($data['mode'])) {
+            $policy = [
+                'mode' => $data['mode'], 'minutes' => (int) $data['minutes'],
+                'since' => $server->mode() === $data['mode'] ? ($server->policy['since'] ?? 0) : now()->timestamp,
+                'until' => $data['mode'] === 'grant' && !empty($data['until']) ? strtotime($data['until'].' UTC') : null,
+                'notify' => $request->boolean('notify'), 'unlinked' => $request->boolean('unlinked'),
+            ];
+            $server->policy = $policy;
+        }
         $server->fill([
             'name' => $data['name'], 'description' => $data['description'] ?? null,
             'sync_names' => $request->boolean('sync_names', (bool) $server->sync_names),
             'enabled' => $request->boolean('enabled'), 'credentials' => $credentials, 'bindings' => $bindings,
         ])->save();
+        if (isset($policy) && !$policy['unlinked']) {
+            $server->cleanups()->delete();
+        }
         return redirect()->route('connectors.edit', $server)->with('success', __('connectors::ui.saved'));
     }
 

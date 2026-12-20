@@ -8,6 +8,21 @@ import sys
 
 
 def synchronize(server, api, request):
+    if request.get("roster"):
+        groups = server.getACL(0)[1]
+        return [{"id": uid, "name": name, "roles": [g.name for g in groups if uid in g.add]}
+                for uid, name in server.getRegisteredUsers("").items()]
+    if "unassign" in request:
+        uid = request["uid"]
+        if uid <= 0 or server.getRegistration(uid)[api.UserInfo.UserName] != request["name"]:
+            raise ValueError("Mumble registration changed")
+        acls, groups, inherit = server.getACL(0)
+        for group in groups:
+            if group.name == request["unassign"] and uid in group.add:
+                group.add = [i for i in group.add if i != uid]
+                server.setACL(0, acls, groups, inherit)
+                break
+        return
     if request.get("groups"):
         return [group.name for group in server.getACL(0)[1]]
     if "create_group" in request:

@@ -3,17 +3,12 @@
 namespace SeatPlugins\ConnectorServices;
 
 use Illuminate\Support\Facades\{Cache, Log};
-use Seat\Web\Models\User;
 use Throwable;
 
 class Synchronizer
 {
     public function run(Link $link, bool $reset = false, bool $testName = false, bool $prepared = false): bool
     {
-        if ($reset) {
-            $link->update(['removing' => true]);
-        }
-
         $lock = Cache::lock('connectors:link:'.$link->id, 900);
         if (!$lock->get()) {
             return false;
@@ -25,25 +20,33 @@ class Synchronizer
                 return !$testName;
             }
             $server = $link->server;
-            $user = User::find($link->user_id);
-            $remove = $link->removing || !$user || !$server->joinable($user);
-            if ($testName && $remove) {
+            if ($server->mode() === 'preview' || ($reset && $server->mode() !== 'normal')) {
+                return false;
+            }
+            $plan = new AccessPlan($link, $reset);
+            if ($testName && ($plan->unlink || $server->mode() !== 'normal')) {
                 return false;
             }
             $adapter = $server->adapter();
             $pending = false;
-            $roles = [];
-            if (!$remove) {
-                $squads = $server->memberSquads($user);
-                if (!$prepared && $server->hasAutoRoles()) {
-                    $pending = !app(RoleProvisioner::class)->sync($server, $squads);
-                }
-                $roles = $server->rolesFor($user, $squads, $pending);
+            if (!$plan->unlink && !$prepared && $server->hasAutoRoles()) {
+                $pending = !app(RoleProvisioner::class)->sync($server, $server->memberSquads($plan->user));
+                $plan = new AccessPlan($link);
             }
+            $user = $plan->user;
+            $pending = $pending || $plan->pending;
+            $remove = $plan->remove;
+            if ($plan->unlink && !$remove) {
+                // Never rejoin, rename or regrant to an ineligible account during grace.
+                $link->update(['losses' => $plan->losses ?: null]);
+                return true;
+            }
+            $roles = $plan->wanted;
+            $link->held = $plan->held;
             // Journal intended grants first so even partial remote writes can be undone.
             $link->update([
                 'managed' => array_values(array_unique([...$link->managed, ...$roles])),
-                'removing' => $remove,
+                'removing' => $remove, 'losses' => $plan->losses ?: null,
             ]);
             // No membership call is needed to unlink an identity with no
             // managed roles. Mumble also owns a registration to remove.
@@ -56,8 +59,13 @@ class Synchronizer
             }
 
             // A name failure must not undo or hide successfully reconciled roles.
-            $link->update(['managed' => $roles, 'synced_at' => now(), 'failed' => $pending, 'name_error' => null]);
-            if (!$server->sync_names && !$testName) {
+            $heldKeys = array_map(fn ($role) => 'role:'.$role, $plan->held);
+            $link->update([
+                'managed' => array_merge($roles, $plan->held),
+                'losses' => array_intersect_key($plan->losses, array_flip($heldKeys)) ?: null,
+                'synced_at' => now(), 'failed' => $pending, 'name_error' => null,
+            ]);
+            if ($server->mode() === 'grant' || (!$server->sync_names && !$testName)) {
                 return !$pending;
             }
             try {

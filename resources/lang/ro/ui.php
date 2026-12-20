@@ -69,7 +69,7 @@ return [
     'after_save' => 'Salvează pentru a genera URL-ul de redirecționare.',
     'access' => 'Gestionarea accesului',
     'permissions' => 'După salvare, acordă separat rolurilor SeAT drepturile de vizualizare și de participare în secțiunea Communications.',
-    'disable_help' => 'Dezactivarea ascunde serverul și disociază toate conturile la următoarea sincronizare.',
+    'disable_help' => 'Dezactivarea ascunde serverul. Deconectarea respectă modul și perioada de grație.',
     'bindings' => 'Asocieri de echipe',
     'hint_discord' => 'Introdu numele sau ID-ul unui rol sub cel mai înalt rol al botului. Numele trebuie să fie unic pe acest server Discord. La salvare se reține ID-ul rolului.',
     'discord_create' => 'Creează la salvare dacă lipsește',

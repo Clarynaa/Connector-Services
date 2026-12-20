@@ -69,7 +69,7 @@ return [
     'after_save' => 'Save to generate the redirect URL.',
     'access' => 'Access Management',
     'permissions' => 'After saving, grant View and Join separately to SeAT roles under Communications.',
-    'disable_help' => 'Disabling hides this server and unlinks all accounts at the next sync.',
+    'disable_help' => 'Disabling hides the server. Unlinking follows the sync mode and grace period.',
     'bindings' => 'Squad bindings',
     'hint_discord' => 'Enter a role name or ID below the bot’s highest role. Names must be unique in this Discord server. Saving pins the role ID.',
     'discord_create' => 'Create if missing on save',

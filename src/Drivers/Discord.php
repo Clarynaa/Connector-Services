@@ -135,6 +135,38 @@ class Discord extends OAuth
         return [$user['id'], $token];
     }
 
+    public function roster(Server $server, array $roles): array
+    {
+        $members = [];
+        $after = '0';
+        $base = self::API."/guilds/{$server->target}";
+        $get = fn ($path, $params = []) => $this->json($this->http()
+            ->withToken($server->credentials['token'], 'Bot')->get($base.$path, $params));
+        $owner = $get('')['owner_id'] ?? null;
+        $this->check(is_string($owner));
+        $inventory = $this->roleInventory($server);
+        $roles = array_filter($roles, fn ($id) => isset($inventory[$id]) && empty($inventory[$id]['managed'])
+            && $id !== (string) $server->target);
+        do {
+            $page = $get('/members', ['limit' => 1000, 'after' => $after]);
+            $this->check(array_is_list($page));
+            $last = $after;
+            foreach ($page as $row) {
+                $user = $row['user'] ?? [];
+                $id = $user['id'] ?? '';
+                $this->check(is_string($id) && preg_match($this->targetPattern(), $id) && is_array($row['roles'] ?? null));
+                $after = $id;
+                if ($id === $owner || !empty($user['bot']) || !empty($user['system']) || !empty($row['pending'])) {
+                    continue;
+                }
+                $members[$id] = ['id' => $id, 'name' => $row['nick'] ?? $user['username'] ?? $id,
+                    'roles' => array_values(array_intersect($roles, $row['roles']))];
+            }
+            $this->check(count($page) < 1000 || $last !== $after);
+        } while (count($page) === 1000);
+        return $members;
+    }
+
     public function synchronize(Server $server, Link $link, array $roles): ?string
     {
         $url = self::API."/guilds/{$server->target}/members/{$link->remote_id}";

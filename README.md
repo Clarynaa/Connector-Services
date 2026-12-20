@@ -6,9 +6,13 @@ The plug-in follows the language selected in each player's SeAT profile. It incl
 
 Use one connector per destination. You can run multiple servers of the same type with separate permissions, for example **Main Discord** and **FC Discord**. See [squad bindings and Discord role names](SQUAD-ROLES.md) and [testing pilot names](RETEST.md) for details. Optional name synchronization applies **[CORP] Main Character** to each eligible account on the selected server. It is off by default.
 
+## Migrating an existing community
+
+Read the [migration and Force Sync guide](MIGRATION.md) before rollout. Set Preview only or Grant only on the connector before adding live members. Version 1.5.0 adds a database migration. Existing connectors keep Normal mode and immediate revocation until you change the settings.
+
 ## Install on SeAT 5 with Docker
 
-SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.4.0** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
+SeAT installs Composer packages from the comma-separated `SEAT_PLUGINS` setting when its containers start. Wait until [Packagist](https://packagist.org/packages/clarynaa/connector-services) lists **v1.5.0** or later. Back up your database and environment, then run the following in your SeAT Docker directory.
 
 Before changing a working local installation, confirm the package source and available versions in a one-off container.
 
@@ -61,7 +65,7 @@ See [switch to the stock SeAT image](MUMBLE.md) for migration, verification and 
 
 ## Install without Docker
 
-From the SeAT 5 application root, with a backup and v1.4.0 or later available on Packagist, run the following as the application user.
+From the SeAT 5 application root, with a backup and v1.5.0 or later available on Packagist, run the following as the application user.
 
 ~~~sh
 composer require clarynaa/connector-services
@@ -119,7 +123,7 @@ Configure one virtual server ID per entry on the Ice instance. Enter the client-
 
 ## Synchronization and removal
 
-Join triggers an immediate sync. The scheduler runs every five minutes and rechecks linked accounts, permissions, squad membership and managed roles. Changes apply after SeAT reflects the new membership or access and a sync succeeds. Check the schedule on the scheduler container after upgrades. SeAT caches ACL decisions briefly. Run a manual pass after bulk changes or to diagnose a warning.
+These defaults apply in Normal mode with zero grace. Join triggers an immediate sync. The scheduler runs every five minutes and rechecks linked accounts, permissions, squad membership and managed roles. Changes apply after SeAT reflects the new membership or access and a sync succeeds. Check the schedule on the scheduler container after upgrades. SeAT caches ACL decisions briefly. Run a manual pass after bulk changes or to diagnose a warning.
 
 ~~~sh
 php artisan connector-services:sync
@@ -138,9 +142,9 @@ The number is the local server ID in its editor URL. Failures return a nonzero e
 
 If Discord denies removal of one role with HTTP 403, other removals for that member still run. The link stays flagged for retry. Correct the bot permissions and hierarchy, then verify the member in Discord. Rate limits and service outages can delay cleanup. See [test access removal](SQUAD-ROLES.md#test-discord-access-removal).
 
-**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Roles outside the plug-in’s managed grants stay untouched. The plug-in does not audit unrelated accounts or remove manual grants from users who have never linked. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
+**Reserve mapped roles for SeAT.** A matching grant already present on an external account is treated as managed once that binding applies. Removing the last matching binding removes the grant. Roles outside the plug-in’s managed grants stay untouched. For unlinked accounts, only an explicit roster check or approved cleanup accesses member lists. Cleanup is off by default and requires approval for each individual grant. Discord, QQ and Slack accounts retain basic guild, group or workspace membership. Protect private content with mapped roles and channel ACLs. Mumble registrations created here are removed.
 
-To retire a server, disable it, let synchronization finish and delete it once the link count reaches zero. Keep the credentials valid until cleanup succeeds. Before uninstalling, retire all servers this way. Rolling back the database migration destroys the local records and cannot perform remote cleanup.
+To retire a server, choose Normal, check your grace period, disable it, let synchronization finish and delete it once the link count reaches zero. Keep the credentials valid until cleanup succeeds. Before uninstalling, retire all servers this way. Rolling back the database migration destroys the local records and cannot perform remote cleanup.
 
 ## Verification
 

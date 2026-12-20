@@ -31,7 +31,7 @@ class Slack extends OAuth
     private function call(Server $server, string $method, array $body, array $ignore = []): array
     {
         $client = $this->http()->withToken($server->credentials['token']);
-        $response = in_array($method, ['usergroups.users.list', 'usergroups.list', 'users.profile.get'], true)
+        $response = in_array($method, ['usergroups.users.list', 'usergroups.list', 'users.profile.get', 'users.list', 'conversations.members'], true)
             ? $client->get(self::API.$method, $body)
             : $client->asForm()->post(self::API.$method, $body);
         $data = $this->json($response);
@@ -117,6 +117,47 @@ class Slack extends OAuth
             }
             throw $e;
         }
+    }
+
+    private function pages(Server $server, string $method, array $args = []): iterable
+    {
+        $cursor = '';
+        do {
+            $page = $this->call($server, $method, $args + ['limit' => 200, 'cursor' => $cursor]);
+            $this->check(is_array($page['members'] ?? null));
+            yield from $page['members'];
+            $last = $cursor;
+            $cursor = trim($page['response_metadata']['next_cursor'] ?? '');
+            $this->check(!$cursor || $cursor !== $last);
+        } while ($cursor !== '');
+    }
+
+    public function roster(Server $server, array $roles): array
+    {
+        $this->check(($this->call($server, 'auth.test', [])['team_id'] ?? null) === $server->target);
+        $members = [];
+        foreach ($this->pages($server, 'users.list') as $user) {
+            $id = $user['id'];
+            if (!empty($user['is_bot']) || !empty($user['is_owner']) || !empty($user['deleted'])
+                || !empty($user['is_app_user']) || $id === 'USLACKBOT') {
+                continue;
+            }
+            $members[$id] = ['id' => $id, 'name' => $user['real_name'] ?? $user['name'] ?? $id, 'roles' => []];
+        }
+        foreach ($roles as $role) {
+            if ($role[0] === 'S') {
+                $ids = $this->call($server, 'usergroups.users.list', ['usergroup' => $role])['users'] ?? null;
+                $this->check(is_array($ids));
+            } else {
+                $ids = $this->pages($server, 'conversations.members', ['channel' => $role]);
+            }
+            foreach ($ids as $id) {
+                if (isset($members[$id])) {
+                    $members[$id]['roles'][] = $role;
+                }
+            }
+        }
+        return $members;
     }
 
     public function synchronize(Server $server, Link $link, array $roles): ?string

@@ -40,6 +40,17 @@ final class RootAcl
         return array_column($this->groups, 'name');
     }
 
+    public function memberships(): array
+    {
+        $members = [];
+        foreach ($this->groups as $group) {
+            foreach (unpack('V*', $group['add']) as $uid) {
+                $members[$uid][] = $group['name'];
+            }
+        }
+        return $members;
+    }
+
     public function create(string $name): void
     {
         if (!preg_match('/^seat_[a-z0-9_-]{1,59}$/D', $name)

@@ -98,6 +98,12 @@ with Ice.initialize() as ice:
     assert not voice.users and len(voice.groups) == 3 and voice.groups[-1].inheritable
     run(False, legacy=True, roles=["seat_7_scouts"], managed=["seat_7_scouts"])
     assert voice.groups[-1].add == [10]
+    assert run(False, roster=True) == [{"id": 10, "name": "seat-10", "roles": ["seat_7_scouts"]}]
+    run(False, uid=10, name="wrong", unassign="seat_7_scouts", reject=True)
+    assert voice.groups[-1].add == [10]
+    run(False, uid=10, unassign="seat_7_scouts")
+    assert not voice.groups[-1].add and not voice.kicked and voice.users[10] == "seat-10"
+    run(False, roles=["seat_7_scouts"], managed=["seat_7_scouts"])
     run(False, roles=[], managed=["seat_7_scouts"])
     assert not voice.groups[-1].add
     assert voice.users == {10: "seat-10"}  # reused the Python-created registration

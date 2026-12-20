@@ -31,7 +31,7 @@ class PlayerController
 
     private function authorizeJoin(Request $request, Server $server): void
     {
-        abort_unless($server->joinable($request->user()), 403);
+        abort_unless($server->joinable($request->user()) && $server->mode() !== 'preview', 403);
         abort_if($server->links()->where('user_id', $request->user()->id)->exists(), 409);
     }
 
@@ -120,6 +120,9 @@ class PlayerController
         } catch (UniqueConstraintViolationException $e) {
             return redirect()->route('connectors.index')->with('error', __('connectors::ui.duplicate'));
         }
+        if (!empty($server->policy['unlinked'])) {
+            $server->cleanups()->where($server->driver === 'mumble' ? 'name' : 'member', $id)->delete();
+        }
         return $this->reconcile($server, $link);
     }
 
@@ -132,13 +135,14 @@ class PlayerController
     public function reset(Request $request, Server $server)
     {
         abort_unless($server->visible($request->user()), 404);
+        abort_unless($server->mode() === 'normal', 403);
         $link = $server->links()->where('user_id', $request->user()->id)->firstOrFail();
         return $this->reconcile($server, $link, true);
     }
 
     public function sync(Request $request, Server $server)
     {
-        abort_unless($server->joinable($request->user()), 403);
+        abort_unless($server->joinable($request->user()) && $server->mode() !== 'preview', 403);
         $link = $server->links()->where('user_id', $request->user()->id)->firstOrFail();
         return $this->reconcile($server, $link);
     }

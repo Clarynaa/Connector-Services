@@ -1,6 +1,6 @@
 # Test pilot names
 
-From the SeAT Docker directory, run a read-only preview first.
+Nickname tests require Normal mode. From the SeAT Docker directory, run a read-only preview first.
 
 ~~~sh
 docker compose exec -T front php artisan connector-services:sync --preview
@@ -38,4 +38,4 @@ docker compose exec -T front php artisan migrate:status --path=vendor/clarynaa/c
 docker compose exec -T scheduler php artisan schedule:list | grep connector-services
 ~~~
 
-Expect all three migrations to be applied and the sync scheduled every five minutes. If manual sync works but scheduled updates do not, check the scheduler’s Composer installation and provider registration. Avoid posting tokens, passwords or your full environment when reporting an error.
+Expect all four migrations to be applied and the sync scheduled every five minutes. If manual sync works but scheduled updates do not, check the scheduler’s Composer installation and provider registration. Avoid posting tokens, passwords or your full environment when reporting an error.

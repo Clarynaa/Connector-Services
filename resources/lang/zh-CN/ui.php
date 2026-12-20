@@ -69,7 +69,7 @@ return [
     'after_save' => '保存后生成重定向网址。',
     'access' => '访问管理',
     'permissions' => '保存后，在“通讯”下分别授予 SeAT 角色查看和加入权限。',
-    'disable_help' => '禁用会隐藏此服务器，并在下次同步时解除所有账户关联。',
+    'disable_help' => '停用会隐藏服务器。取消关联遵循同步模式和宽限期。',
     'bindings' => '小队绑定',
     'hint_discord' => '输入低于机器人最高角色的角色名称或 ID。名称须在该 Discord 服务器内唯一。保存时将绑定角色 ID。',
     'discord_create' => '不存在时在保存时创建',

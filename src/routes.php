@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use SeatPlugins\ConnectorServices\Http\{PlayerController, SettingsController};
+use SeatPlugins\ConnectorServices\Http\{PlayerController, SettingsController, MigrationController};
 
 Route::prefix('communications')->name('connectors.')->middleware(['web', 'auth', 'locale'])->group(function () {
     Route::get('/', [PlayerController::class, 'index'])->name('index');
@@ -9,6 +9,11 @@ Route::prefix('communications')->name('connectors.')->middleware(['web', 'auth',
         Route::get('/', [SettingsController::class, 'index'])->name('settings');
         Route::get('new/{driver}', [SettingsController::class, 'create'])->name('create');
         Route::post('new/{driver}', [SettingsController::class, 'store'])->name('store');
+        Route::get('{server}/migration', [MigrationController::class, 'show'])->name('migration');
+        Route::post('{server}/roster', [MigrationController::class, 'show'])->middleware('throttle:10,1')->name('roster');
+        Route::post('{server}/force', [MigrationController::class, 'force'])->middleware('throttle:10,1')->name('force');
+        Route::post('{server}/cleanup', [MigrationController::class, 'approve'])->middleware('throttle:10,1')->name('approve');
+        Route::delete('{server}/cleanup/{cleanup}', [MigrationController::class, 'cancel'])->whereNumber('cleanup')->name('cancel');
         Route::get('{server}', [SettingsController::class, 'edit'])->name('edit');
         Route::put('{server}', [SettingsController::class, 'update'])->name('update');
         Route::delete('{server}', [SettingsController::class, 'destroy'])->name('delete');

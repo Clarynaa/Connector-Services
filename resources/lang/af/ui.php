@@ -69,7 +69,7 @@ return [
     'after_save' => 'Stoor om die herleidingsadres te skep.',
     'access' => 'Toegangsbeheer',
     'permissions' => 'Ken ná die stoor van die instellings die regte Bekyk en Sluit aan afsonderlik aan SeAT-rolle toe onder Communications.',
-    'disable_help' => 'As jy die bediener deaktiveer, word dit versteek en alle rekeninge word met die volgende sinchronisasie ontkoppel.',
+    'disable_help' => 'Deaktivering versteek die bediener. Ontkoppeling volg die modus en grasietyd.',
     'bindings' => 'Groepkoppelings',
     'hint_discord' => 'Voer die naam of ID van ’n rol onder die bot se hoogste rol in. Die naam moet uniek op hierdie Discord-bediener wees. Die rol-ID word gestoor.',
     'discord_create' => 'Skep ontbrekende rol wanneer jy stoor',

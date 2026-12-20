@@ -4,7 +4,9 @@
     <article class="card"><div class="card-body">
         @include('connectors::identity')
         <p class="my-3">{{ $server->description }}</p>
-        @if(!$canJoin)
+        @if($server->mode() === 'preview')
+            <p>{{ __('connectors::migration.preview') }}</p>
+        @elseif(!$canJoin)
             <p>{{ __('connectors::ui.restricted') }}</p>
         @elseif($link && !$link->removing)
             <dl>
@@ -58,7 +60,7 @@
             </form>
         @endif
     </div></article>
-    @if($link)
+    @if($link && $server->mode() === 'normal')
         <div class="card" id="reset"><div class="card-body">
             <p>{{ __('connectors::ui.reset_help') }}</p>
             <form method="post" action="{{ route('connectors.reset', $server) }}">

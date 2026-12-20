@@ -339,10 +339,21 @@ require __DIR__.'/roles.php';
 require __DIR__.'/discord-names.php';
 require __DIR__.'/revocation.php';
 require __DIR__.'/mumble-transport.php';
+require __DIR__.'/migration.php';
 
 $schedule = app(Illuminate\Console\Scheduling\Schedule::class);
 check(collect($schedule->events())->contains(fn ($event) => str_contains($event->command, 'connector-services:sync')
     && $event->expression === '*/5 * * * *'), 'recurring sync registered');
+$savedLinks = Link::count();
+$controlsMigration->down();
+check($savedLinks > 0 && Link::count() === $savedLinks && $voice->fresh()->squadRoles()->count() === 1,
+    'migration rollback preserves accounts and platform mappings');
+$controlsMigration->up();
+check($voice->fresh()->mode() === 'normal' && $voice->fresh()->grace() === 0 && Link::count() === $savedLinks,
+    'upgrading existing records retains links and defaults to immediate enforcement');
+$controlsMigration->down();
+// Older migrations predate the controls and require an empty database to uninstall.
+Link::query()->delete();
 $roleMigration->down();
 $nameMigration->down();
 $migration->down();

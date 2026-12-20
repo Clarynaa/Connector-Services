@@ -69,7 +69,7 @@ return [
     'after_save' => '저장하면 리디렉션 URL이 생성됩니다.',
     'access' => '접근 권한 관리',
     'permissions' => '저장한 후 Communications에서 SeAT 역할에 보기 및 참여 권한을 각각 부여하세요.',
-    'disable_help' => '비활성화하면 서버가 숨겨지고 다음 동기화 시 모든 계정의 연결이 해제됩니다.',
+    'disable_help' => '비활성화하면 서버가 숨겨집니다. 연결 해제에는 모드와 유예 기간이 적용됩니다.',
     'bindings' => '스쿼드 연결',
     'hint_discord' => '봇의 최상위 역할보다 낮은 역할의 이름 또는 ID를 입력하세요. 이름은 이 Discord 서버에서 고유해야 합니다. 저장 시 역할 ID로 연결됩니다.',
     'discord_create' => '없으면 저장할 때 생성',

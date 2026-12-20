@@ -20,7 +20,36 @@ class Server extends Model
     protected $table = 'connector_servers';
     protected $guarded = ['id'];
     protected $hidden = ['credentials'];
-    protected $casts = ['enabled' => 'boolean', 'sync_names' => 'boolean', 'bindings' => 'array', 'credentials' => 'encrypted:array'];
+    protected $casts = ['policy' => 'array', 'enabled' => 'boolean', 'sync_names' => 'boolean', 'bindings' => 'array', 'credentials' => 'encrypted:array'];
+
+    public function mode(): string
+    {
+        $mode = $this->policy['mode'] ?? 'normal';
+        $until = $this->policy['until'] ?? null;
+        if ($mode === 'grant' && $until && now()->timestamp >= $until) {
+            return 'normal';
+        }
+        return $mode;
+    }
+
+    public function grace(): int
+    {
+        return 60 * (int) ($this->policy['minutes'] ?? 0);
+    }
+
+    public function cleanups(): HasMany
+    {
+        return $this->hasMany(Cleanup::class);
+    }
+
+    public function boundRoles(): array
+    {
+        $manual = collect($this->bindings)->pluck('role')->filter()->all();
+        $auto = collect($this->bindings)->where('auto', true)->pluck('squad');
+        $ids = $auto->isEmpty() ? [] : $this->squadRoles()->whereIn('squad_id', $auto)
+            ->where('failed', false)->pluck('role')->filter()->all();
+        return array_values(array_unique(array_merge($manual, $ids)));
+    }
 
     public function links(): HasMany
     {

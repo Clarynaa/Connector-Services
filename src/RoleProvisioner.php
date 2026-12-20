@@ -35,13 +35,13 @@ class RoleProvisioner
 
     public function sync(Server $server, ?array $limit = null): bool
     {
-        if (!$server->hasAutoRoles() || !$server->enabled || $limit === []) {
+        if ($server->mode() === 'preview' || !$server->hasAutoRoles() || !$server->enabled || $limit === []) {
             return true;
         }
         try {
             return Cache::lock('connectors:roles:'.$server->id, 900)->block(3, function () use ($server, $limit) {
                 $server = $server->fresh();
-                if (!$server || !($targets = self::targets($server, $limit))) {
+                if (!$server || $server->mode() === 'preview' || !($targets = self::targets($server, $limit))) {
                     return true;
                 }
                 $driver = $server->adapter();
@@ -61,7 +61,7 @@ class RoleProvisioner
                         if ($name === '' || ($current['managed'] ?? false)) {
                             throw new RuntimeException('Invalid or protected role');
                         }
-                        if (($current['name'] ?? null) !== $name) {
+                        if (($current['name'] ?? null) !== $name && (!$current || $server->mode() === 'normal')) {
                             // An existing name alone never proves ownership.
                             foreach ($inventory as $remoteId => $item) {
                                 if ((string) $remoteId !== $mapping->role && mb_strtolower($item['name']) === mb_strtolower($name)) {

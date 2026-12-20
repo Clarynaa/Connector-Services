@@ -69,7 +69,7 @@ return [
     'after_save' => 'Enregistrez pour générer l’URL.',
     'access' => 'Gestion des accès',
     'permissions' => 'Après enregistrement, accordez les droits de consultation et d’accès aux rôles SeAT dans Communications.',
-    'disable_help' => 'La désactivation masque le serveur et dissocie tous les comptes à la prochaine synchronisation.',
+    'disable_help' => 'La désactivation masque le serveur. La dissociation suit le mode et le délai.',
     'bindings' => 'Associations d’escouades',
     'hint_discord' => 'Saisissez le nom ou l’ID d’un rôle inférieur au rôle le plus élevé du bot. Le nom doit être unique sur ce serveur Discord. La liaison est enregistrée avec l’ID.',
     'discord_create' => 'Créer le rôle manquant à l’enregistrement',

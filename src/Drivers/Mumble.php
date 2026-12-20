@@ -31,6 +31,26 @@ class Mumble extends Driver
         return $name;
     }
 
+    public function roster(Server $server, array $roles): array
+    {
+        $rows = $this->request($server, ['roster' => true]);
+        $this->check(is_array($rows));
+        $members = [];
+        foreach ($rows as $row) {
+            $id = (string) $row['id'];
+            if ((int) $id > 0) {
+                $members[$id] = ['id' => $id, 'name' => $row['name'],
+                    'roles' => array_values(array_intersect($roles, $row['roles']))];
+            }
+        }
+        return $members;
+    }
+
+    public function revokeUnlinked(Server $server, array $member, string $role): void
+    {
+        $this->request($server, ['unassign' => $role, 'uid' => (int) $member['id'], 'name' => $member['name']]);
+    }
+
     public function synchronize(Server $server, Link $link, array $roles): ?string
     {
         $result = $this->request($server, $this->registration($link) + ['roles' => $roles]);
@@ -56,7 +76,7 @@ class Mumble extends Driver
             'uid' => $link->mumble_id === null ? null : (int) $link->mumble_id,
             'name' => $link->remote_id,
             'password' => $link->secret,
-            'managed' => $link->managed,
+            'managed' => $link->actionable(),
             'remove' => $link->removing,
         ];
     }

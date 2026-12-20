@@ -11,6 +11,23 @@ final class NativeClient
 
     public function request(array $input): ?array
     {
+        if (isset($input['roster'])) {
+            $groups = (new RootAcl($this->ice))->memberships();
+            $rows = [];
+            foreach ($this->matchingNames('') as $id => $name) {
+                $rows[] = ['id' => $id, 'name' => $name, 'roles' => $groups[$id] ?? []];
+            }
+            return $rows;
+        }
+        if (isset($input['unassign'])) {
+            $id = $input['uid'];
+            if ($id <= 0 || $this->registration($id) !== $input['name']) {
+                throw new RuntimeException('Mumble registration changed');
+            }
+            (new RootAcl($this->ice))->reconcile($id, [$input['unassign']], []);
+            return null;
+        }
+
         if (isset($input['groups'])) {
             return (new RootAcl($this->ice))->names();
         }

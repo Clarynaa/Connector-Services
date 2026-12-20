@@ -39,6 +39,40 @@ class QQ extends Driver
         return $member;
     }
 
+    public function roster(Server $server, array $roles): array
+    {
+        $list = $this->call($server, 'get_group_member_list', ['group_id' => (int) $server->target, 'no_cache' => true]);
+        $this->check(!empty($list) && array_is_list($list));
+        $members = [];
+        foreach ($list as $row) {
+            $id = (string) ($row['user_id'] ?? '');
+            if (!preg_match($this->targetPattern(), $id) || ($row['role'] ?? '') === 'owner') {
+                continue;
+            }
+            $grants = ($row['role'] ?? '') === 'admin' ? ['admin'] : [];
+            if (!empty($row['title'])) {
+                $grants[] = 'title:'.$row['title'];
+            }
+            $members[$id] = ['id' => $id, 'name' => ($row['card'] ?? '') ?: ($row['nickname'] ?? $id),
+                'roles' => array_values(array_intersect($roles, $grants))];
+        }
+        return $members;
+    }
+
+    public function revokeUnlinked(Server $server, array $member, string $role): void
+    {
+        $remote = $this->member($server, $member['id']);
+        $args = ['group_id' => (int) $server->target, 'user_id' => (int) $member['id']];
+        if ($remote['role'] === 'owner') {
+            return;
+        }
+        if ($role === 'admin' && $remote['role'] === 'admin') {
+            $this->call($server, 'set_group_admin', $args + ['enable' => false]);
+        } elseif (str_starts_with($role, 'title:') && $role === 'title:'.($remote['title'] ?? '')) {
+            $this->call($server, 'set_group_special_title', $args + ['special_title' => '', 'duration' => -1]);
+        }
+    }
+
     public function synchronize(Server $server, Link $link, array $roles): ?string
     {
         $args = ['group_id' => (int) $server->target, 'user_id' => (int) $link->remote_id];
@@ -52,15 +86,18 @@ class QQ extends Driver
             }
         }
         $member = $this->member($server, $link->remote_id);
-        if (in_array('admin', $link->managed, true)) {
+        if (in_array('admin', $link->actionable(), true)) {
             $admin = in_array('admin', $roles, true);
             if (($member['role'] ?? '') !== 'owner' && ($member['role'] === 'admin') !== $admin) {
                 $this->call($server, 'set_group_admin', $args + ['enable' => $admin]);
             }
         }
         $title = fn ($list) => collect($list)->first(fn ($role) => str_starts_with($role, 'title:'));
-        if ($title($link->managed)) {
+        if ($title($link->actionable()) && !$title($link->held)) {
             $name = substr((string) $title($roles), 6);
+            if ($server->mode() === 'grant' && !empty($member['title'])) {
+                return $member['card'] ?? '';
+            }
             if (($member['title'] ?? '') !== $name) {
                 $this->call($server, 'set_group_special_title', $args + ['special_title' => $name, 'duration' => -1]);
             }

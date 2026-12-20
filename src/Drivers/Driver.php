@@ -29,7 +29,16 @@ abstract class Driver
 
     abstract public function targetPattern(): string;
     abstract public function rolePattern(): string;
-    /** Return the current display name when included in the membership lookup. */
+    /** Return visible human accounts and the bound grants currently held. */
+    abstract public function roster(Server $server, array $roles): array;
+
+    public function revokeUnlinked(Server $server, array $member, string $role): void
+    {
+        // This detached record contains exactly one approved role. No user link is created.
+        $record = new Link(['remote_id' => $member['id'], 'managed' => [$role], 'removing' => true]);
+        $this->synchronize($server, $record, []);
+    }
+
     abstract public function synchronize(Server $server, Link $link, array $roles): ?string;
 
     abstract public function rename(Server $server, Link $link, string $name): void;
@@ -54,7 +63,7 @@ abstract class Driver
 
     protected function changes(Link $link, array $roles): iterable
     {
-        foreach (array_diff($link->managed, $roles) as $role) {
+        foreach (array_diff($link->actionable(), $roles) as $role) {
             yield [$role, false];
         }
         foreach ($roles as $role) {

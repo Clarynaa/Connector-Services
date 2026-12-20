@@ -17,7 +17,11 @@
                     <div class="d-flex cs-buttons">
                         @if($link)
                             <a class="btn btn-default" href="{{ route('connectors.info', $server) }}">{{ __('connectors::ui.info') }}</a>
+                            @if($server->mode() === 'normal')
                             <a class="btn btn-outline-danger" href="{{ route('connectors.info', $server) }}#reset">{{ __('connectors::ui.reset') }}</a>
+                            @endif
+                        @elseif($server->mode() === 'preview')
+                            <span class="btn btn-default disabled">{{ __('connectors::migration.preview') }}</span>
                         @elseif(!$server->joinable(auth()->user()))
                             <span class="btn btn-default disabled"><i class="fas fa-lock mr-1"></i> {{ __('connectors::ui.restricted') }}</span>
                         @elseif($server->adapter()::INVITE)

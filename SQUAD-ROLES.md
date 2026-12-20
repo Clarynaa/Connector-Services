@@ -1,5 +1,7 @@
 # Existing and automatic roles in connector-services
 
+For a staged rollout read the [migration guide](MIGRATION.md). The live removal examples below assume Normal and zero grace.
+
 Each binding links a SeAT squad to a role on one server. Existing manual bindings keep their original behavior.
 
 ## Discord roles by name

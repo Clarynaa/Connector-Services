@@ -69,7 +69,7 @@ return [
     'after_save' => 'Speichern, um die Weiterleitungsadresse zu erstellen.',
     'access' => 'Zugriffsverwaltung',
     'permissions' => 'Nach dem Speichern unter „Communications“ Anzeige- und Beitrittsrechte für SeAT-Rollen vergeben.',
-    'disable_help' => 'Deaktivieren verbirgt den Server und trennt alle Konten beim nächsten Abgleich.',
+    'disable_help' => 'Deaktivieren blendet den Server aus. Die Trennung richtet sich nach Modus und Schonfrist.',
     'bindings' => 'Gruppenzuordnungen',
     'hint_discord' => 'Gib den Namen oder die ID einer Rolle unter der höchsten Bot-Rolle ein. Der Name muss auf diesem Discord-Server eindeutig sein. Beim Speichern wird die ID verknüpft.',
     'discord_create' => 'Fehlende Rolle beim Speichern erstellen',

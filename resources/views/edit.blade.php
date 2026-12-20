@@ -51,6 +51,7 @@
                     @endif
                 @endif
             </div></section>
+            @include('connectors::controls')
         </div>
         <div class="col-lg-6">
             <section class="card"><div class="card-body">
@@ -109,6 +110,16 @@
 @push('javascript')
 <script>
 (() => {
+    const mode = document.getElementById('mode');
+    const showDeadline = () => {
+        document.getElementById('deadline').hidden = mode.value !== 'grant';
+        document.getElementById('until').disabled = mode.value !== 'grant';
+    };
+    showDeadline();
+    mode.addEventListener('change', showDeadline);
+    document.querySelectorAll('[data-grace]').forEach(button => button.addEventListener('click', () => {
+        document.getElementById('minutes').value = button.dataset.grace;
+    }));
     const rows = document.getElementById('cs-bindings');
     const showMode = row => {
         const toggle = row.querySelector('[data-auto]');
